@@ -1,0 +1,308 @@
+"""Plan angles around the spoken words. Keep all images on the same voice clock."""
+from dataclasses import replace
+import math
+import re
+
+import numpy as np
+from PIL import Image,ImageFilter
+
+from motion import Shot,wearer,ease
+from presentation import original,insert,isolate,placement,with_host
+from prepare_models import ROOT
+import presenter
+
+
+def project_cans(piece):
+    # Accept an open headband with two visible sides. A solid box, earbuds
+    # or an unsegmented background must never be forced onto the face.
+    if not .49 < piece.width/piece.height < 1.38:
+        return None
+    data=np.asarray(piece.resize((360,460),Image.Resampling.LANCZOS))
+    alpha=data[:,:,3]>120
+    sides=[]
+    for row in range(103,197):
+        xs=np.flatnonzero(alpha[row])
+        if len(xs)<18: continue
+        k=np.argmax(np.diff(xs))
+        a,b=xs[k],xs[k+1]
+        if b-a>58 and a-xs[0]>6 and xs[-1]-b>6:
+            sides.append((xs[0],a,b,xs[-1]))
+    if len(sides)<51 or alpha[240:394].mean()<.30 or alpha[:90].mean()<.1:
+        return None
+    # Sample the band between its measured inner and outer contours along
+    # rays from the middle of its opening. Reproject onto a curved headband.
+    left,u,v,right=np.median(sides,axis=0)
+    middle=(u+v)/2
+    radius=np.linspace(2,344,320)
+    angles=np.linspace(-math.pi+.04,-.04,360)
+    x=np.clip(middle+np.cos(angles[:,None])*radius,0,359).astype(int)
+    y=np.clip(193+np.sin(angles[:,None])*radius,0,459).astype(int)
+    ok=alpha[y,x]
+    a=np.argmax(ok,1)
+    b=ok.shape[1]-1-np.argmax(ok[:,::-1],1)
+    # Stop at the first outer edge, even when a ray later enters the cup.
+    edges=(~ok)&(np.arange(len(radius))>a[:,None])
+    b=np.where(edges.any(1),edges.argmax(1)-1,b)
+    good=(b-a>5)&(b-a<138)
+    if good.sum()<210:return None
+    def interpolate(z):
+        return np.interp(np.arange(len(z)),np.flatnonzero(good),z[good])
+    a,b=interpolate(a),interpolate(b)
+    plate=Image.open(ROOT/"assets/hand.png").convert("RGB").resize((941,1672),Image.Resampling.LANCZOS)
+    yy,xx=np.mgrid[:615,:631]
+    dx,dy=(xx-326)/166.,(yy-413+.044*(xx-326))/234.
+    angle=np.arctan2(dy,dx)
+    rr=np.sqrt(dx*dx+dy*dy)
+    row=np.clip(np.rint((angle+np.pi)*359/np.pi),0,359).astype(int)
+    width=.060+.042*abs(dx)
+    f=np.clip(.5+(rr-1)/(2*width),.04,.96)
+    col=np.rint(a[row]+f*(b[row]-a[row])).astype(int)
+    band=data[y[row,col],x[row,col]].copy()
+    # Smooth quantized contour steps in the narrow band, leaving the
+    # original pads and the printed graphics at full texture resolution.
+    band=np.array(Image.fromarray(band).filter(ImageFilter.GaussianBlur(1.15)))
+    band[:,:,3]=np.where((abs(rr-1)<width)&(dy<.003),255,0)
+    layer=Image.fromarray(band)
+    # The same uploaded cup pixels supply both visible outer surfaces.
+    # Narrow the far cup in perspective. Keep lettering on the near cup
+    # only and use a small strip of the original cushion for the far side.
+    tilted=left>27
+    for near in (False,True):
+        cx,cy,rw,rh=(493,467,58,100) if near else (163,488,44,96)
+        px=(xx-cx)/rw
+        py=(yy-cy)/rh
+        px=px+(.085 if near else -.09)*py
+        if near:
+            sx=(240+px*117 if tilted else 249+px*109)
+            sy=(343+py*119 if tilted else 345+py*114)
+        else:
+            sx=(165-px*42 if tilted else 184-px*39)
+            sy=(344+py*98 if tilted else 345+py*88)
+        patch=data[np.clip(sy,0,459).astype(int),np.clip(sx,0,359).astype(int)].copy()
+        r=np.sqrt(px*px+py*py)
+        mask=np.clip((1.-r)*30.,0.,1.)
+        if np.mean(patch[r<.79,3]>90)<.84:return None
+        if not near:
+            patch[:,:,:3]=(patch[:,:,:3]*np.clip(.98-.13*px,.70,1.03)[:,:,None]).clip(0,255)
+        patch[:,:,3]=(patch[:,:,3]*mask).astype("uint8")
+        layer.alpha_composite(Image.fromarray(patch))
+    mask=layer.getchannel("A")
+    plate.paste((37,25,26),(4,8,635,623),mask.filter(ImageFilter.GaussianBlur(8)).point(lambda q:q*.36))
+    plate.paste(layer,(0,0),mask.filter(ImageFilter.GaussianBlur(.75)))
+    return replace(wearer(plate,"palm",""),gesture=13)
+
+
+
+def side_view(piece):
+    """Side insert. Preserve the occluding fingertip and sample the near cup."""
+    from PIL import ImageDraw
+    with Image.open(ROOT/"assets/headphones.png") as sheet:
+        still=sheet.crop((0,768,512,1536)).convert("RGB").resize((1000,1500),Image.Resampling.LANCZOS)
+    # Contours are calibrated in a 500 x 750 projection. The crop omits
+    # the mouth so narration can continue over a listening insert.
+    def coverage(points):
+        mask=Image.new("L",still.size)
+        ImageDraw.Draw(mask).polygon([(2*x,2*y) for x,y in points],fill=255)
+        return np.asarray(mask.filter(ImageFilter.GaussianBlur(1.55)),dtype="f4")/255
+    arc=coverage([(197,16),(225,4),(265,0),(291,2),(314,11),(338,31),(360,60),
+        (377,93),(394,134),(406,173),(408,192),(401,204),(400,236),
+        (408,249),(365,264),(355,219),(349,193),(339,168),(320,113),
+        (303,82),(287,56),(263,31),(244,21),(222,17)])
+    cup=coverage([(262,329),(270,301),(280,278),(293,258),(309,241),(329,230),
+        (347,224),(367,222),(396,238),(420,252),(435,269),(445,294),(449,327),
+        (445,356),(436,382),(422,409),(402,427),(382,440),(360,447),(326,444),
+        (300,438),(280,426),(268,403),(261,378),(259,351)])
+    finger=coverage([(309,466),(330,417),(348,385),(356,375),(365,369),
+        (373,370),(379,376),(377,392),(369,412),(354,449),(340,480)])
+    original=np.asarray(still,dtype="f4")
+    data=np.asarray(piece.resize((360,460),Image.Resampling.LANCZOS))
+    y,x=np.mgrid[0:750:.5,0:500:.5].astype("f4")
+    # Retain illumination on the band, using only its measured material.
+    samples=data[4:47]
+    valid=samples[samples[:,:,3]>222,:3]
+    if len(valid)<45:return None
+    rgb=np.median(valid,axis=0)
+    light=np.clip(original.mean(2)/222,.49,1.09)
+    pixels=original+(rgb*light[:,:,None]-original)*arc[:,:,None]
+    slant=np.argmax(data[133,:,3]>120)>27
+    dx=(x-355+.115*(y-337))/94.
+    dy=(y-336)/113.
+    sx=240+dx*114 if slant else 253+dx*104
+    sy=343+dy*115 if slant else 349+dy*108
+    patch=data[np.clip(sy,0,459).astype(int),np.clip(sx,0,359).astype(int)]
+    if (patch[cup>.99,3]>130).mean()<.86:return None
+    opacity=patch[:,:,3:4].astype("f4")/255
+    background=rgb*light[:,:,None]
+    ink=opacity*patch[:,:,:3]+(1.-opacity)*background
+    shade=np.asarray(Image.fromarray((finger*255).astype("uint8")).filter(ImageFilter.GaussianBlur(12)),dtype='f4')/255
+    pixels+=(ink*(1.-shade[:,:,None]*.33)-pixels)*cup[:,:,None]
+    pixels+=(original-pixels)*finger[:,:,None]
+    photo=Image.fromarray(np.clip(pixels,0,255).astype("uint8"))
+    return Shot(photo.crop((312,52,996,1268)),gesture=15)
+
+
+def close(actor,kind):
+    # Camera centres are calibrated in the original palm portrait.
+    left,top,width={"listen":(26,8,646),"adjust":(35,30,566),
+                    "portrait":(74,144,532)}[kind]
+    # Specify the lens window without cropping the source mesh. This keeps
+    # the hair and earcups mobile even where they leave the camera view.
+    zoom=941./width
+    offset=((941.-2*left-width)/width,(top*2.+width*16./9.-1672)/(width*16./9.))
+    target=actor.landmarks((161,496,1,0))[:2]
+    return replace(actor,interaction="ear" if kind=="adjust" else "",contact=target,
+                   detail_view=(zoom,*offset))
+
+
+def boundaries(speech):
+    duration=speech.duration
+    if duration<3.55: return [0.,duration]
+    if 2<=len(speech.cuts) and 1.85<=min(np.diff([*speech.cuts,duration])) and max(np.diff([*speech.cuts,duration]))<4.65:
+        return [*speech.cuts,duration]
+    count=max(2,round(duration/3.35))
+    marks=[(t,0.) for t in speech.cuts[1:]]
+    marks += [(a,.10) for a,b,w in speech.captions if a>0.]
+    marks += [(a,.47) for a,b,w in speech.words]
+    cuts=[0.]
+    for i in range(1,count):
+        aim=i*duration/count
+        valid=[(abs(t-aim)+cost,t) for t,cost in marks
+               if abs(t-aim)<.92 and cuts[-1]+1.65<t<duration-1.55*(count-i)]
+        cuts.append(min(valid,default=(0.,aim))[1])
+    return [*cuts,duration]
+
+
+def arrange(images,group,title,speech,size):
+    from scenes import predict,presented,on_body
+    piece=isolate(images[0],predict)
+    layout=placement(group,title)
+    floor=piece is not None and layout=="floor"
+    if floor:
+        desk,masked=with_host(piece,"floor",size),True
+    else:
+        desk,masked=presenter.from_piece(images[0],piece,size)
+    # The primary photo is already used on the presenter. Show user-supplied
+    # alternate views before returning to the original front view.
+    photos=[original(p,size=size) for p in [*images[1:],images[0]]]
+    picks={"table":desk,"photo":photos[0]}
+    warnings=[]
+    usable=None
+    if masked:
+        picks["detail"]=insert(piece,group,size)
+        if group=="headphones":
+            worn=project_cans(piece)
+            if worn:
+                for kind in ("listen","adjust","portrait"):
+                    picks[kind]=close(worn,kind)
+                profile=side_view(piece)
+                if profile:
+                    picks["side"]=profile
+                usable="headphones"
+        elif layout=="wear":
+            first,detail=on_body(piece,group,title,group)
+            picks["listen"]=first
+            picks["adjust"]=detail
+            picks["portrait"]=first
+            usable="clothing"
+        if group=="headphones" or layout=="palm":
+            palm=wearer(presented(piece,"palm",""),"palm","")
+            picks["palm"]=replace(palm,gesture=14)
+            if not usable: usable="palm"
+    if not masked:
+        warnings.append("Khó tách nền. Giữ ảnh gốc và bỏ động tác đeo, cầm.")
+    elif floor:
+        warnings.append("Linh đứng cạnh sản phẩm. Kích thước so với người chỉ mang tính minh họa.")
+    elif usable=="palm":
+        warnings.append("Sản phẩm được giới thiệu trên lòng bàn tay. Tỷ lệ chỉ mang tính minh họa.")
+    elif usable:
+        warnings.append("Cảnh đeo hoặc mặc thử là minh họa. Hãy đối chiếu hình dáng, viền và logo với ảnh gốc.")
+    else:
+        warnings.append("Dùng cảnh bàn và cận sản phẩm vì ảnh chưa đủ thông tin để mô phỏng cách dùng.")
+    picks.setdefault("detail",original(images[0],True,size))
+    cuts=boundaries(speech)
+    sequence=[]
+    labels=[]
+    count=len(cuts)-1
+    nphoto=0
+    for i,(start,end) in enumerate(zip(cuts,cuts[1:])):
+        text=" ".join(w for a,b,w in speech.words if start<=(a+b)/2<end).casefold()
+        fit=bool(re.search("đệm|ôm|chạm|điều chỉnh|cổ áo|kính|cúc|quai",text))
+        hearing=bool(re.search("nghe|âm|đeo|dùng|trải nghiệm|phối|mặc|thử",text))
+        detail=bool(re.search("chi tiết|gần|viền|vòm|màu|thiết kế|chất liệu",text))
+        preferred=[]
+        if i==0:preferred=["listen","palm","table"]
+        elif i==count-1 and count>2:preferred=["portrait","listen","palm","table"]
+        elif fit:preferred=["adjust","detail","palm"]
+        elif i==1:preferred=["palm","table","photo"]
+        elif hearing:preferred=["listen","adjust","palm"]
+        elif detail:preferred=["detail","photo","table"]
+        else:preferred=[("table","palm","photo","adjust","detail","portrait")[i%6]]
+        if count>=3 and i==count-2 and "photo" not in labels and "detail" not in labels:
+            preferred=["photo"]
+        if "side" in picks and i>0 and i<count-1 and "side" not in labels and (
+                "vòm" in text or "chất âm" in text or (labels[-1]=="adjust" and detail)):
+            preferred=["side"]
+        elif labels and labels[-1]=="adjust" and preferred[0]=="detail":preferred=["photo"]
+        if "photo" not in labels and len(photos)==1 and i==count-2 and count>=5:
+            preferred=["photo"]
+        if "adjust" in labels and not fit and preferred[0]=="listen" and "listen" in labels[-2:]:
+            preferred=["table","palm"]
+        if i>=2 and all(k in ("listen","adjust","portrait") for k in labels[-2:]):
+            preferred=["detail" if detail else "photo"]
+        if nphoto<len(photos) and len(photos)>1 and 0<i<count-1:
+            # Keep semantically timed contacts and place alternate photos
+            # in between. If slots run short, prioritize real additional views.
+            remaining=len(photos)-1-nphoto
+            if remaining>=count-1-i or (i%2 and preferred[0] not in ("adjust","side")):
+                preferred=["photo"]
+        elif count==2 and i==1 and len(photos)>1:
+            preferred=["photo"]
+        picks["photo"]=photos[nphoto%len(photos)]
+        order=preferred+["table","photo","listen","palm","detail"]
+        key=next(k for k in order if k in picks and (not sequence or picks[k] is not sequence[-1]))
+        item=picks[key]
+        if key=="photo":
+            nphoto+=1
+        sequence.append(item)
+        labels.append("floor" if key=="table" and floor else key)
+    if nphoto<len(photos)-1:
+        warnings.append("Lời thoại ngắn nên chưa dùng hết góc chụp tải lên.")
+    return (sequence,cuts),labels,warnings
+
+def guide(camera,t,phase,action):
+    # Reuse the common body track at cuts. Only the camera and use case
+    # introduce angle-dependent offsets. No changes to speech or lip weights.
+    p=camera.follow.sample(t)
+    hand=p.pop("hand")
+    wearing=camera.gesture==13
+    if camera.gesture==15:
+        camera.program["camera"]=(.072-.146*ease(phase),-.026+.047*ease(phase),.105+.052*ease(phase))
+        camera.program["turn"]=p["turn"]
+        camera.program["chest"]=p["chest"]
+        camera.program["cervical"]=p["cervical"]
+        camera.program["lag"]=p["lag"]
+        return
+    lift=action.hold(t)
+    look=action.hold(t,.17,.31,.45)
+    pan=ease(phase)
+    pitch,yaw,roll=p["turn"]
+    if wearing:
+        p["framing"]=camera.lens
+        contact=lift if camera.arm else 0.
+        yaw+=(-.078 if camera.arm else .065)+.029*contact
+        roll+=.038*contact
+        pitch+=.024*contact
+        p["gaze"]=(-.6*yaw+.38*p["gaze"][0],.17*p["gaze"][1]-.42*p["attention"])
+        p["beat"]=lift
+    else:
+        yaw+=.098*look
+        pitch-=.048*look
+        p["gaze"]=(3.12*look-.56*yaw,2.94*look-.25*p["attention"])
+        p["beat"]=.72*lift+.25*hand[0]
+    p["turn"]=(pitch,yaw,roll)
+    p["camera"]=((.035 if wearing else -.038)*(1.-1.55*pan),.008*math.sin(math.pi*phase),
+                 (.043+.028*pan) if wearing else .018+.018*pan)
+    for name,value in p.items():
+        camera.program[name]=value
+        if camera.arm and name in camera.arm.prog:
+            camera.arm.prog[name]=value

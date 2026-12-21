@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linh Studio · Video review sản phẩm</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/app.css?v=14">
+  <script defer src="/static/app.js?v=14"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+  <symbol id="film" viewBox="0 0 24 24"><rect x="2.5" y="5" width="14" height="14" rx="3"/><path d="m16.5 10 5-3v10l-5-3"/></symbol>
+  <symbol id="stack" viewBox="0 0 24 24"><rect x="5" y="6" width="16" height="15" rx="3"/><path d="M2 16V6a3 3 0 0 1 3-3h12M11 10l5 3.5-5 3.5z"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3h.01"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4q1.1 8.1 8 9-7 .9-8 8-1-7-8-8 7-1 8-9ZM19 2v6m-3-3h6M20 17v4m-2-2h4"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-13v8m4.5-6v4"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m-5 0 5-5"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15L20 12z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+</svg>
+<header>
+  <div class="shell bar">
+    <a class="logo" href="/"><img src="/static/logo.svg" alt="">Linh<span>Studio</span></a>
+    <button id="history" class="plain"><svg><use href="#stack"/></svg>Thư viện</button>
+    <button id="guide" class="plain"><svg><use href="#help"/></svg><span>Hướng dẫn</span></button>
+  </div>
+</header>
+<main class="shell">
+  <h1>Tạo video review</h1>
+  <p class="lead">Chọn Linh hoặc Minh để giới thiệu sản phẩm bằng tiếng Việt. Ảnh và lời đọc được xử lý ngay trên máy.</p>
+  <div class="columns">
+    <form class="panel" id="form">
+      <fieldset id="controls">
+        <div id="flowPanel">
+          <label class="switch" id="flowSwitch"><input type="checkbox" id="flow"><i></i>Dựng theo lời thoại và SRT</label>
+          <div id="soundInputs" hidden>
+            <div class="row" id="directorRow">
+              <label for="direction">Cách dựng</label>
+              <select id="direction">
+                <option value="demo">Nhiều góc · Dùng thử</option>
+                <option value="flow">Liền cảnh · Máy cố định</option>
+              </select>
+            </div>
+            <p id="angleHint"></p>
+            <div class="tracks">
+              <label>1. Phụ đề SRT
+                <input type="file" id="srt" accept=".srt">
+                <small>Tiếng Việt · UTF-8 · tối đa 120 giây</small>
+              </label>
+              <label>2. Giọng đọc (tùy chọn)
+                <input type="file" id="voice" accept=".wav,.mp3,.aac,.m4a,.mp4">
+                <small>WAV, MP3, AAC, M4A, MP4 · 64 MB</small>
+              </label>
+            </div>
+            <p id="trackStatus" role="status"></p>
+            <div class="row"><a id="exampleTrack" href="/static/linh-demo.srt" download>Tải SRT mẫu</a>
+              <button type="button" id="clearTrack" class="plain">Bỏ tệp lời thoại</button>
+            </div>
+          </div>
+        </div>
+        <div class="row"><h2>Ảnh sản phẩm</h2><label class="switch auto" id="automatic"><input type="checkbox" id="auto" checked><i></i>Tự tạo khi tải ảnh</label></div>
+        <label id="drop" for="files">
+          <input type="file" multiple id="files" aria-label="Chọn ảnh từ máy" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+          <svg class="art" viewBox="0 0 80 62" aria-hidden="true">
+            <g transform="rotate(-14 35 31)"><rect x="12" y="10" width="44" height="39" rx="7" fill="#eeb1bc" stroke="#e39caa"/></g>
+            <g transform="rotate(7 44 31)"><rect x="22" y="10" width="46" height="39" rx="7" fill="#fff" stroke="#cd647d" stroke-width="1.6"/><circle cx="35" cy="22" r="4.2" fill="#eba3ac" stroke="none"/><path d="M27 43v-8l7-6 8 5 10-11 11 9v11Z" stroke="none" fill="#f7c6cb"/></g>
+            <circle cx="61" cy="44" r="12" stroke="#fff" stroke-width="2.5" fill="#ba3d63"/><path d="M56 44h10m-5-5v10" stroke="#fff" stroke-width="2.3"/>
+          </svg>
+          <strong>Kéo thả ảnh hoặc <span>chọn từ máy</span></strong>
+          <small id="photoLimit">JPG, PNG, WebP · Tối đa 5 ảnh, 10 MB mỗi ảnh</small>
+        </label>
+        <div id="boot" role="status">Đang khởi động Linh Studio… Nếu thông báo này vẫn còn, hãy nhấn Ctrl + F5 để tải lại.</div>
+        <div id="error" role="alert" hidden></div>
+        <div id="chosen" hidden><div id="thumbs"></div><button type="button" class="plain" id="reset">Xóa ảnh</button></div>
+        <div class="examples">Thử ảnh mẫu
+          <button type="button" data-sample="cardigan"><img src="/static/cardigan.png" alt="">Áo len</button>
+          <button type="button" data-sample="headphones"><img src="/static/headphones.png" alt="">Tai nghe</button>
+        </div>
+        <hr>
+        <div class="row"><h2>Nhân vật &amp; giọng đọc</h2><a class="compare" href="/static/so-sanh.mp4?v=14" target="_blank" rel="noopener">So sánh trước và sau</a></div>
+        <div class="row presenter">
+          <div class="portrait" id="portrait" aria-hidden="true"></div>
+          <div class="person"><select id="actor" aria-label="Chọn nhân vật">
+            <option value="linh">Linh</option>
+            <option value="minh">Minh</option>
+          </select><small id="voiceLabel">Nữ · Tiếng Việt</small></div>
+          <button type="button" class="plain" id="listen"><svg><use href="#wave"/></svg><span>Nghe thử</span></button>
+          <select id="tone" aria-label="Giọng đọc"><option value="friendly">Thân thiện</option><option value="lively">Năng động</option><option value="elegant">Nhẹ nhàng</option></select>
+        </div>
+        <div id="minhInfo" hidden>
+          <p>Minh chỉ vào sản phẩm trên bàn. Video không chèn chữ, có tệp phụ đề SRT riêng. Cảnh cầm xoay chỉ có trong bản mẫu với vật 3D.</p>
+          <nav aria-label="Cảnh mẫu của Minh">
+            <a href="/static/minh.mp4" target="_blank" rel="noopener">Cả ba cảnh</a>
+            <a href="/static/minh-talk.mp4" target="_blank" rel="noopener">Chỉ tay</a>
+            <a href="/static/minh-lift.mp4" target="_blank" rel="noopener">Cầm và xoay</a>
+            <a href="/static/minh-turn.mp4" target="_blank" rel="noopener">Quay đầu</a>
+          </nav>
+        </div>
+        <div class="row mode">
+          <label for="delivery">Khẩu hình</label>
+          <select id="delivery">
+            <option value="natural">Tự nhiên</option>
+            <option value="soft">Nói khẽ</option>
+            <option value="clear">Nhấn rõ âm</option>
+          </select>
+        </div>
+        <div class="row mode" id="localMode">
+          <label for="presentation">Cách giới thiệu</label>
+          <select id="presentation">
+            <option value="auto">Tự chọn theo sản phẩm</option>
+            <option value="palm">Trên lòng bàn tay</option>
+            <option value="table">Đặt trên bàn</option>
+            <option value="floor">Đứng cạnh sản phẩm</option>
+            <option value="photo">Giữ nguyên ảnh</option>
+          </select>
+        </div>
+        <details id="options">
+          <summary><svg><use href="#sliders"/></svg>Nội dung và chất lượng xuất<svg><use href="#chevron"/></svg></summary>
+          <div class="fields">
+            <label>Loại sản phẩm
+              <select id="group">
+                <option value="auto">Tự nhận diện</option><option value="top">Áo</option><option value="bottom">Quần, chân váy</option>
+                <option value="outfit">Váy liền, bộ đồ</option><option value="headphones">Tai nghe chụp tai</option>
+                <option value="shoes">Giày dép</option><option value="bag">Túi, ví</option><option value="accessory">Phụ kiện</option>
+                <option value="beauty">Mỹ phẩm</option><option value="tech">Điện tử</option><option value="appliance">Gia dụng</option>
+                <option value="kitchen">Đồ bếp</option><option value="decor">Trang trí</option><option value="furniture">Nội thất</option>
+                <option value="food">Thực phẩm</option><option value="stationery">Sách, văn phòng phẩm</option>
+                <option value="sports">Thể thao</option><option value="toys">Đồ chơi</option>
+                <option value="tools">Dụng cụ</option><option value="other">Khác</option>
+              </select>
+            </label>
+            <label>Tên sản phẩm<input id="name" maxlength="50" placeholder="Tự đặt theo ảnh"></label>
+            <label>Điểm nổi bật<input id="notes" maxlength="240" placeholder="Chi tiết bạn muốn giới thiệu"></label>
+            <label>Chất lượng xuất
+              <select id="quality">
+                <option value="standard">Full HD · 1080p · 10 Mbps</option>
+                <option value="high">Full HD · 1080p · 11 Mbps</option>
+                <option value="draft">Bản nháp · 720p · 5 Mbps</option>
+              </select>
+            </label>
+            <label>Lời đọc riêng<textarea id="script" maxlength="600" rows="4" placeholder="Để trống để tự viết lời. Nếu nhập, nhân vật sẽ đọc nội dung này."></textarea></label>
+          </div>
+          <div class="extras">
+            <label class="switch" id="highlightRow"><input type="checkbox" id="highlight" checked><i></i>Tô sáng từ đang đọc</label>
+            <label class="switch" id="faithfulRow"><input type="checkbox" id="faithful" checked><i></i>Giữ dáng gốc khi tự chọn cảnh</label>
+            <small id="fitHint">Tắt để ướm thử quần áo, kính, mũ hoặc tai nghe. Tỷ lệ khi ướm chỉ mang tính minh họa.</small>
+          </div>
+        </details>
+        <div class="toggles"><label class="switch" id="captionsRow"><input type="checkbox" id="captions" checked><i></i>Phụ đề</label><label class="switch"><input type="checkbox" id="music" checked><i></i>Nhạc nền</label></div>
+        <button class="primary" id="create" type="submit"><svg><use href="#spark"/></svg><span>Tạo video</span></button>
+      </fieldset>
+    </form>
+    <section class="panel preview">
+      <div class="row"><h2>Xem trước</h2><span id="badge">Video mẫu</span></div>
+      <div class="stage">
+        <div class="screen">
+          <video id="player" src="/static/cardigan.mp4?v=14" poster="/static/cardigan.jpg?v=14" playsinline preload="metadata"></video>
+          <button id="center" aria-label="Phát video"><svg><use href="#play"/></svg></button>
+          <button id="unmute" hidden><svg><use href="#sound"/></svg>Bật tiếng</button>
+        </div>
+        <div id="progress" role="status" hidden><span class="loader"></span><b id="status"></b><progress max="100" value="1"></progress><span id="percent"></span></div>
+      </div>
+      <div class="transport">
+        <button id="toggle" aria-label="Phát hoặc tạm dừng"><svg><use href="#play"/></svg></button><span id="time">0:00</span>
+        <input id="seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Vị trí phát">
+        <span id="length">0:13</span>
+        <button id="volume" aria-label="Bật tắt âm thanh"><svg><use href="#sound"/></svg></button>
+        <button id="fullscreen" aria-label="Toàn màn hình"><svg><use href="#full"/></svg></button>
+      </div>
+      <div class="foot" id="format">MP4 &nbsp; · &nbsp; 1080 × 1920 &nbsp; · &nbsp; Video dọc 9:16</div>
+      <div class="result" id="result" hidden>
+        <div class="row"><strong id="title"></strong><a id="download" download><svg><use href="#down"/></svg>Tải MP4</a></div>
+        <div id="checks" role="status" hidden></div>
+        <p id="copy"></p>
+        <div class="row"><button class="plain" id="edit">Sửa lời đọc</button><a id="subtitles" download>Tải phụ đề SRT</a></div>
+      </div>
+    </section>
+  </div>
+  <p class="note" id="note">Tắt “Tự tạo khi tải ảnh” để chọn cách đặt sản phẩm, nhập tên hoặc chỉnh lời đọc trước khi dựng.</p>
+</main>
+<dialog id="modal">
+  <div class="row"><h2 id="dialogTitle">Thư viện video</h2><button id="dismiss" class="plain" aria-label="Đóng"><svg><use href="#close"/></svg></button></div>
+  <div id="items"></div>
+  <div id="instructions" hidden>
+    <h3>1. Thêm ảnh của cùng một sản phẩm</h3>
+    <p>Dùng ảnh chính diện, nền trơn, đủ sáng. Đặt ảnh toàn bộ sản phẩm đầu tiên. Khi bật tự tạo, ứng dụng sẽ dựng ngay sau khi chọn ảnh.</p>
+    <h3>2. Chọn cách dựng</h3>
+    <p><b>Nhiều góc · Dùng thử</b> chọn góc quay theo câu nói. Dùng một đến năm ảnh cùng sản phẩm. Ảnh đầu cần thấy trọn vật, nền đơn giản. Linh có thể minh họa đeo tai nghe chụp tai, mặc áo hoặc cầm món nhỏ. Hãy đối chiếu tỷ lệ, màu và nhãn với ảnh gốc. Nếu không tách được sản phẩm, ứng dụng giữ nguyên ảnh. Chọn loại sản phẩm trong phần Nội dung nếu nhận diện chưa đúng.</p>
+    <p><b>Liền cảnh · Máy cố định</b> giữ Linh và sản phẩm trong khung hình. Chọn ảnh, SRT và nếu có, giọng đọc cùng lời. MP4 chỉ lấy tiếng. Bỏ trống ô giọng để Linh đọc theo từng mốc. Nếu dùng tiếng gốc đã có nhạc, tắt Nhạc nền. Video kết thúc theo bản thu hoặc theo mốc cuối SRT khi tự đọc. Chữ trên hình có thể tắt riêng.</p>
+    <p><b>Minh</b> dùng giọng nam tiếng Việt trên máy. Chọn Minh trước khi tải ảnh để xem bản mẫu. Minh chỉ tay theo lời thoại và dùng ảnh gốc cho cảnh cận. Cảnh xoay vật 3D là ví dụ riêng. Xem điều kiện sử dụng giọng Điềm Đạm trong README trước khi đăng quảng cáo.</p>
+    <p><b>Linh</b> dùng ảnh tách nền và phối cảnh theo chiều sâu. Hỗ trợ ướm áo, quần, váy, kính, mũ và tai nghe. Linh có thể đưa món nhỏ lên tay, giới thiệu đồ trên bàn hoặc đứng bên món lớn. Khi chưa xác định được sản phẩm hoặc khó tách nền, Linh trình bày nguyên ảnh. Tỉ lệ ghép chỉ mang tính minh họa.</p>
+    <p><b>Nội dung và chất lượng xuất</b> cho phép đổi tốc độ bit, tắt hiệu ứng tô sáng từ hoặc bật thử đồ bằng cách bỏ chọn “Giữ dáng gốc”. Phụ đề SRT luôn có sẵn. Trước khi tải, hãy xem cảnh báo kiểm tra bên dưới video.</p>
+    <p><a href="/static/khau-hinh.mp4?v=14" target="_blank" rel="noopener">Xem riêng chuyển động khuôn mặt ở bản trước</a></p>
+    <p><b>Chuyển động khi nói</b> được tính trên máy. Linh nghiêng đầu theo nhịp câu, đổi hướng nhìn và cử động hàm theo từng âm tiếng Việt. Chọn “Nói khẽ” để môi chuyển động nhẹ hoặc “Nhấn rõ âm” để mở hàm rõ hơn.</p>
+    <h3>3. Tùy chỉnh và xuất</h3>
+    <p>Nếu nhận sai, chọn loại sản phẩm và nhập tên. Bạn có thể chỉnh lời đọc, phụ đề và nhạc rồi tạo lại. Thư viện hiển thị các tệp đã lưu trong thư mục <b>output</b> trên máy.</p>
+  </div>
+</dialog>
+</body>
+</html>
