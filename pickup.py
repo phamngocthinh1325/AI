@@ -75,7 +75,165 @@ def profile(kind):
     return trajectory(PROFILES[kind][0])
 
 
-def pose(kind, geo, u):
+_INTENSITY = {"low": .64, "natural": 1., "expressive": 1.23}
+_PHASES = dict(approach=0., contact=.205, grip=.254, lift=.267, present=.449,
+               rotate=.488, **{"return": .607}, release=.779, rest=.994)
+
+
+def plan_grasp(piece, kind, intensity="natural"):
+    """Estimate usable support in the alpha matte. Confidence is a geometry score."""
+    if intensity not in _INTENSITY:
+        raise ValueError("Mức chuyển động không hợp lệ.")
+    plan = dict(kind=kind, intensity=intensity, phases=_PHASES.copy(),
+                geometry={}, confidence=0., accepted=False)
+
+    def reject(message):
+        return dict(plan, reason=message)
+
+    if kind not in PROFILES:
+        return reject("Loại sản phẩm này chưa có tư thế tay phù hợp.")
+    if piece is None or piece.mode != "RGBA":
+        return reject("Thiếu đường viền trong suốt để chọn điểm cầm.")
+    geo = geometry(piece, kind)
+    if not geo:
+        return reject("Không thấy quai khép kín đủ rộng." if kind == "handle" else
+                      "Kích thước hoặc đường viền không phù hợp để kẹp an toàn.")
+    w, h, pivot = geo
+    # Evaluate a bounded matte. A second detached object cannot move rigidly
+    # with this grasp. Exclude isolated antialiasing specks from the check.
+    from PIL import ImageDraw
+    alpha = np.asarray(piece.getchannel("A").resize((160, 200), Image.Resampling.BOX))
+    mask = alpha >= 170
+    rows, cols = np.nonzero(mask)
+    if not len(rows):
+        return reject("Ảnh không có vùng sản phẩm đủ rõ.")
+    matte = Image.fromarray(mask.astype("uint8")).copy()
+    i = len(rows)//2
+    ImageDraw.floodfill(matte, (int(cols[i]), int(rows[i])), 2)
+    support = np.asarray(matte) == 2
+    purity = float(support.sum()/len(rows))
+    if purity < .965:
+        return reject("Ảnh có nhiều vùng rời nhau, không thể giữ như một vật.")
+    if kind == "handle":
+        # Locate both strap legs below the crown. The thumb must have a
+        # solid left leg to bear on, the fingertips need space through it.
+        candidates = []
+        for row in range(round(pivot*200)+7, 81):
+            indexes = np.flatnonzero(support[row])
+            if not len(indexes):
+                continue
+            left, right = indexes[indexes < 80], indexes[indexes >= 80]
+            if len(left) and len(right) and right[0]-left[-1] >= 32:
+                candidates.append((row, left[-1], right[0]))
+        if len(candidates) < 17 or np.max(np.diff(np.array(candidates)[:,0])) > 2:
+            return reject("Khoảng trống dưới quai quá hẹp hoặc bị đứt.")
+        leg = float(np.median(np.array(candidates)[:, 1])) / 160.
+        span = float(np.median([r-l for _, l, r in candidates])) * w / 160.
+        gap = len(candidates) * h / 200.
+        if not 95. < span < 221. or gap < 68. or abs(.5-leg) > .32:
+            return reject("Khoảng trống dưới quai chưa đủ để luồn tay.")
+        # Oppose the near strap with the thumb. The other fingertips hook
+        # down into the opening from behind the crown. Solve the atlas-space
+        # offset by inverting the measured thumb-pad rotation about the wrist.
+        scale = min(.73, max(.68, gap / 180.), span / 139.)
+        ax, ay = (leg-.5)*w/scale-4., min(.3*gap,31.)/scale
+        c, s = math.cos(.96), math.sin(.96)
+        anchor = [c*ax+s*ay+52., -s*ax+c*ay-91.]
+        fit = min(1., gap/100., span/124.)
+    else:
+        # Search for a continuous cross-section near a product-specific
+        # target. Prefer aligned edges over the cap, strap or a thin corner.
+        target = {"phone": .58, "beauty": .56, "watch": .51, "case": .556}[kind]
+        best = None
+        for row in range(round(target*200)-15, round(target*200)+16):
+            band = support[row-12:row+13]
+            if not band[:, 80].all():
+                continue
+            lo = int(np.percentile(band.argmax(axis=1), 90))
+            hi = 160-int(np.percentile(band[:, ::-1].argmax(axis=1), 90))
+            if hi-lo < 96 or band[:, lo:hi].mean() < .965:
+                continue
+            fit = (hi-lo)/160. - 1.7*abs(row/200.-target)
+            if not best or fit > best[0]:
+                best = fit, row, lo, hi
+        if not best:
+            return reject("Không tìm thấy hai cạnh đủ liền để kẹp.")
+        fit, row, lo, hi = best
+        pivot = row/200.
+        span = w*(hi-lo)/160.
+        scale = min(1., span/332., h/307.)
+        if scale < .47:
+            return reject("Vùng kẹp quá nhỏ so với bàn tay.")
+        # Atlas-space offset of the thumb base from the selected local
+        # midline. It is applied before perspective and wrist rotation.
+        anchor = [(lo/160.-.5)*w/scale + 196., 0.]
+    score = float(np.clip(.45*purity + .55*fit, 0., 1.))
+    plan.update(confidence=round(score, 4), geometry=dict(
+        width=w, height=h, pivot=pivot, scale=scale, anchor=anchor, span=span))
+    if score < .78:
+        return reject("Đường viền chưa đủ chắc chắn để cầm, nên dùng cận cảnh.")
+    return dict(plan, accepted=True, reason="Có quai kín và đủ khoảng luồn tay." if kind == "handle"
+                else "Đã tìm thấy hai cạnh liền, đủ chỗ đặt ngón tay.")
+
+
+def _step(u, a, b):
+    t = min(1., max(0., (u-a)/(b-a)))
+    return t*t*t*(10. + t*(-15.+6.*t))
+
+
+def _travel(u, a, b):
+    """C2 time warp with a constant-speed middle for the measured reach."""
+    t = min(1., max(0., (u-a)/(b-a)))
+    ramp = .18
+    d = min(t, 1.-t)
+    r = d/ramp
+    s = (ramp*r**3*(1.-.5*r) if d < ramp else d-.5*ramp)/(1.-ramp)
+    return s if t < .5 else 1.-s
+
+
+# Bernstein blending of learned positions preserves monotone reach and
+# gives smooth digit velocities instead of a kink at each sample.
+_ORDER = np.arange(len(POINTS))
+_BINOM = np.array([math.comb(len(POINTS)-1, int(i)) for i in _ORDER], float)
+
+
+def _planned_pose(kind, geo, u, grasp):
+    if not grasp["accepted"] or kind != grasp["kind"]:
+        raise ValueError("Không thể dựng với điểm cầm chưa xác nhận.")
+    w, h, _ = geo
+    shape, p = grasp["geometry"], grasp["phases"]
+    pivot = shape["pivot"]
+    strength = _INTENSITY[grasp["intensity"]]
+    enter = _travel(u, p["approach"], p["contact"])
+    exit_ = _travel(u, p["release"]+.045, p["rest"])
+    t = min(1., max(0., enter-exit_))
+    coeff = _BINOM * t**_ORDER * (1.-t)**_ORDER[::-1]
+    advance, wrist, *digits = (coeff @ profile(kind)).tolist()
+    close = _step(u, p["contact"]-.043, p["grip"])*(1.-_step(u, p["release"], p["release"]+.069))
+    lift = _step(u, p["lift"], p["present"])*(1.-_step(u, p["return"], p["release"]-.008))
+    inspect = _step(u, p["lift"]+.063, p["rotate"]+.05)*(1.-_step(u, p["return"]-.048, p["release"]-.06))
+    turn = _step(u, p["present"]-.06, p["rotate"]+.068)*(1.-_step(u, p["return"]-.029, p["release"]-.031))
+    rotation = .17 if grasp.get("hold_only") else 1.
+    # Advance, load the wrist, inspect and settle; move on a shallow arc.
+    _, _, zoom, amplitude = PROFILES[kind]
+    z = 1. + zoom*strength*inspect
+    yaw = rotation*amplitude*strength*(turn-.245*lift)
+    roll = rotation*(.062*lift-.179*turn)*strength*(.43 if kind == "handle" else 1.)
+    x = 391. + strength*(-35.*lift+18.*inspect+11.*turn)
+    base = 920.-h*(1.-pivot)
+    y = base - lift*(base-(551.+(pivot-.5)*h)) - strength*(15.*inspect+6.*turn)
+    scale = shape["scale"]*z
+    dx = -(x+286.)*(1.-advance)
+    dy = (-69.*math.sin(math.pi*wrist) + (20.*(1.-enter)-43.*exit_))*strength
+    flex = .58*roll + .126*(1.-wrist) + .18*(advance-wrist) + .056*lift
+    if kind == "handle":
+        flex += .365
+    return (x, y, w*z, h*z, pivot, yaw, roll, scale, dx, dy, flex, close, lift, *digits)
+
+
+def pose(kind, geo, u, grasp=None):
+    if grasp is not None:
+        return _planned_pose(kind, geo, u, grasp)
     w,h,pivot=geo
     _,_,zoom,turn=PROFILES[kind]
     # Learn the approach. Retreat follows the same spatial path with a
@@ -105,7 +263,7 @@ uniform sampler2D desk, product, skin, handDepth;
 uniform vec4 box;
 uniform vec4 orient;
 uniform float contact;
-uniform bool diagnostic;
+uniform bool diagnostic, planned;
 in vec2 st;
 out vec4 color;
 void main(){
@@ -130,10 +288,25 @@ void main(){
     vec3 rgb=texture(desk,vec2(st.x,1.-st.y)).rgb;
     vec2 shadow=(p-vec2(box.x+7.+lift*35.,920.+lift*16.))/vec2(box.z*.46,12.+lift*51.);
     rgb*=1.-(.34-.235*lift)*exp(-dot(shadow,shadow));
+    if(planned){
+        // A tight footprint at rest, followed by a softer penumbra at
+        // maximum elevation. Their centres use the table coordinate system.
+        vec2 foot=(p-vec2(box.x,921.))/vec2(box.z*.38,4.);
+        rgb*=1.-.44*exp(-dot(foot,foot)-19.*lift);
+        vec2 far=(p-vec2(box.x+26.+lift*41.,932.+lift*9.))/vec2(box.z*.62,19.+lift*38.);
+        rgb*=1.-.19*exp(-dot(far,far))/(1.+lift);
+    }
     float shade=textureLod(skin,st+vec2(-.019,.041),5.).a;
     rgb*=1.-.12*shade;
     float ao=textureLod(skin,st+vec2(-.008,.008),3.1).a;
-    item.rgb*=1.-contact*ao*.13*nearSide;
+    if(planned){
+        // Contact shadow from the thumb only. The depth texture is sampled
+        // at the occluder so rear fingers do not darken the product.
+        vec2 site=st+vec2(-.006,.005);
+        float blocker=(.5-texture(handDepth,site).r)*1000.;
+        float penumbra=textureLod(skin,site,3.25).a;
+        item.rgb*=1.-contact*penumbra*.20*smoothstep(-3.,3.,blocker-z);
+    }else item.rgb*=1.-contact*ao*.13*nearSide;
     rgb=mix(rgb,item.rgb,item.a);
     rgb=mix(rgb,hand.rgb,hand.a*mix(1.,nearSide,item.a));
     color=vec4(rgb,1.);
@@ -148,6 +321,11 @@ class Pickup:
         self.geo=geometry(shot.overlay,self.kind)
         self.rig=TableStage(cam)
         self.rig.holding_item=True
+        self.grasp=getattr(shot, "grasp", None)
+        if self.grasp:
+            if not self.grasp["accepted"] or self.grasp["kind"]!=self.kind:
+                raise ValueError("Chưa xác nhận được điểm cầm sản phẩm.")
+            self.rig.grip_local=(*self.grasp["geometry"]["anchor"],.96 if self.kind=="handle" else 0.)
         ctx=cam.ctx
         self.obj=ctx.texture(shot.overlay.size,4,shot.overlay.tobytes())
         self.obj.repeat_x=self.obj.repeat_y=False
@@ -160,10 +338,10 @@ class Pickup:
 
     def draw(self,f):
         import moderngl as gl
-        x,y,w,h,pivot,yaw,roll,s,dx,dy,flex,close,lift,*digits=pose(self.kind,self.geo,f)
+        x,y,w,h,pivot,yaw,roll,s,dx,dy,flex,close,lift,*digits=pose(self.kind,self.geo,f,self.grasp)
         # The handle passes between the curled fingertips and thumb, above
         # the palm's centre. Rotate this offset together with the object.
-        offset = 88*s if self.kind=="handle" else 0.
+        offset = 88*s if self.kind=="handle" and not self.grasp else 0.
         grip = (x-offset*math.sin(roll),y+offset*math.cos(roll))
         self.rig.draw_hand(True,grip,s,(dx,dy),(close,yaw,roll,flex),close,tuple(digits))
         self.cam.ctx.enable_only(0)
@@ -172,6 +350,7 @@ class Pickup:
         self.pass_["box"]=(x,y,w,h)
         self.pass_["orient"]=(pivot,roll,yaw,lift)
         self.pass_["contact"]=close
+        self.pass_["planned"]=bool(self.grasp)
         self.pass_["diagnostic"]=True
         self.check.use()
         self.screen.render(vertices=3)

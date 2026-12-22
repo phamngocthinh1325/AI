@@ -173,7 +173,7 @@ def boundaries(speech):
     return [*cuts,duration]
 
 
-def arrange(images,group,title,speech,size):
+def arrange(images,group,title,speech,size,options=None):
     from scenes import predict,presented,on_body
     from pickup import category, shot_for
     kind=category(group,title)
@@ -229,12 +229,27 @@ def arrange(images,group,title,speech,size):
     picks.setdefault("detail",original(images[0],True,size))
     cuts=boundaries(speech)
     slot=-1
-    if kind and masked:
+    chosen=piece
+    if options:
+        import direction
+        meta,chosen,grasp=direction.casting(options,piece,kind,images,speech,picks,warnings)
+        # Do not make a phone the size of the host's torso in table mode.
+        if masked and kind in ("phone","watch","case","beauty") and not floor:
+            from presentation import grounded
+            extent=(195,264) if kind=="phone" else (188,208)
+            picks["table"]=replace(desk,overlay=grounded(piece,288,919,extent,size))
+        cuts=direction.cadence(cuts,speech,options["style"])
+    if (options and grasp) or (not options and kind and masked):
         try:
-            take=shot_for(piece,kind)
+            take=shot_for(chosen,kind)
+            if options and take is not None:
+                meta["visibility_preview"]=direction.check_lift(take,grasp)
         except (ValueError,OSError,KeyError):
             take=None
         if take is None:
+            if options:
+                meta["decision"]="Điểm cầm hoặc mô hình tay chưa đạt yêu cầu. Chuyển sang cảnh bàn."
+                picks.pop("palm",None)
             warnings.append("Chưa xác định được vùng kẹp an toàn hoặc thiếu mô hình tay. Bỏ cảnh nhấc vật.")
         elif speech.duration<7.6:
             warnings.append("Lời đọc ngắn. Bỏ thao tác nhấc và đặt vật để tránh chuyển động quá nhanh.")
@@ -303,6 +318,8 @@ def arrange(images,group,title,speech,size):
                 preferred=["photo"]
         elif count==2 and i==1 and len(photos)>1:
             preferred=["photo"]
+        if options:
+            preferred=direction.shot_order(preferred,meta,picks,text,i,count,labels[-1] if labels else None)
         if i==slot:
             preferred=["pickup"]
         elif slot>=0 and i==slot+1 and i<count-1:
@@ -317,6 +334,8 @@ def arrange(images,group,title,speech,size):
         labels.append("floor" if key=="table" and floor else key)
     if nphoto<len(photos)-1:
         warnings.append("Lời thoại ngắn nên chưa dùng hết góc chụp tải lên.")
+    if options:
+        sequence=direction.annotate(sequence,labels,meta,grasp)
     return (sequence,cuts),labels,warnings
 
 @lru_cache(maxsize=1)
@@ -351,6 +370,27 @@ def guide(camera,t,phase,action):
     # introduce angle-dependent offsets. No changes to speech or lip weights.
     p=camera.follow.sample(t)
     hand=p.pop("hand")
+    if camera.direction and camera.gesture in (13,14):
+        # The enhanced track has already included eye lead and head motion
+        # before inferring neck and clavicle rotations. Do not apply them twice.
+        if camera.gesture==13:
+            p["framing"]=camera.lens
+            if camera.arm:
+                p["beat"],wrist=pad_motion(action,t)
+                camera.arm.prog["follow"]=wrist
+        else:
+            from choreography import support_ik
+            p["supportMove"]=support_ik(*hand)
+        travel=ease(phase)
+        depth={"casual":.042,"studio":.023,"demonstration":.031,"natural":.035}[camera.direction["style"]]
+        if camera.direction.get("closing"):
+            travel=1.-travel
+        p["camera"]=(.004*(1.-2.*travel),0.,depth+.015*travel)
+        for name,value in p.items():
+            camera.program[name]=value
+            if camera.arm and name in camera.arm.prog:
+                camera.arm.prog[name]=value
+        return
     wearing=camera.gesture==13
     if camera.gesture==15:
         camera.program["camera"]=(.072-.146*ease(phase),-.026+.047*ease(phase),.105+.052*ease(phase))

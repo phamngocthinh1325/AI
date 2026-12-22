@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Linh Studio · Video review sản phẩm</title>
   <link rel="icon" href="/static/logo.svg">
-  <link rel="stylesheet" href="/static/app.css?v=14">
-  <script defer src="/static/app.js?v=14"></script>
+  <link rel="stylesheet" href="/static/app.css?v=15">
+  <script defer src="/static/app.js?v=15"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
@@ -53,7 +53,8 @@
           {% endfor %}
         </section>
         <div id="flowPanel">
-          <label class="switch" id="flowSwitch"><input type="checkbox" id="flow"><i></i>Dựng theo lời thoại và SRT</label>
+          <label class="switch" id="flowSwitch"><input type="checkbox" id="flow" aria-controls="soundInputs" aria-describedby="flowHint"><i></i>Dựng theo lời thoại và SRT</label>
+          <small id="flowHint">Bật để quay nhiều góc, tùy chỉnh cử chỉ hoặc dùng giọng riêng. SRT là tùy chọn khi Linh tự đọc.</small>
           <div id="soundInputs" hidden>
             <div class="row" id="directorRow">
               <label for="direction">Cách dựng</label>
@@ -63,6 +64,43 @@
               </select>
             </div>
             <p id="angleHint"></p>
+            <div id="motionPanel" hidden>
+              <div class="row" id="motionRow">
+                <label for="motionQuality">Chuyển động</label>
+                <select id="motionQuality" name="motion_quality" aria-controls="motionSettings" aria-describedby="motionHint">
+                  <option value="standard" selected>Tiêu chuẩn</option>
+                  <option value="enhanced">Nâng cao</option>
+                  <option value="cinematic" disabled>Cinematic AI · Chưa hỗ trợ</option>
+                </select>
+              </div>
+              <fieldset id="motionSettings" class="fields" aria-label="Tùy chỉnh chuyển động" hidden disabled>
+                <label>Phong cách review
+                  <select id="reviewStyle" name="review_style">
+                    <option value="natural">Tự nhiên</option>
+                    <option value="demonstration">Dùng thử sản phẩm</option>
+                    <option value="studio">Phòng thu</option>
+                    <option value="casual">Đời thường</option>
+                  </select>
+                </label>
+                <label>Mức độ cử chỉ
+                  <select id="movementIntensity" name="movement_intensity">
+                    <option value="low">Nhẹ nhàng</option>
+                    <option value="natural" selected>Tự nhiên</option>
+                    <option value="expressive">Biểu cảm</option>
+                  </select>
+                </label>
+                <label>Tương tác với sản phẩm
+                  <select id="productInteraction" name="product_interaction">
+                    <option value="auto">Tự chọn theo sản phẩm</option>
+                    <option value="hold">Cầm trên tay</option>
+                    <option value="demonstrate">Minh họa cách dùng</option>
+                    <option value="table">Đặt trên bàn</option>
+                    <option value="none">Không tương tác</option>
+                  </select>
+                </label>
+              </fieldset>
+              <p id="motionHint" role="status"></p>
+            </div>
             <div class="tracks">
               <label>1. Phụ đề SRT
                 <input type="file" id="srt" accept=".srt">
@@ -219,6 +257,7 @@
     <p>Dùng ảnh chính diện, nền trơn, đủ sáng. Đặt ảnh toàn bộ sản phẩm đầu tiên. Khi bật tự tạo, ứng dụng sẽ dựng ngay sau khi chọn ảnh.</p>
     <h3>2. Chọn cách dựng</h3>
     <p><b>Nhiều góc · Dùng thử</b> chọn góc quay theo câu nói. Dùng một đến năm ảnh cùng sản phẩm. Ảnh đầu cần thấy trọn vật, nền đơn giản. Linh có thể minh họa đeo tai nghe chụp tai, mặc áo hoặc cầm món nhỏ. Hãy đối chiếu tỷ lệ, màu và nhãn với ảnh gốc. Nếu không tách được sản phẩm, ứng dụng giữ nguyên ảnh. Chọn loại sản phẩm trong phần Nội dung nếu nhận diện chưa đúng.</p>
+    <p>Để điều chỉnh cử chỉ, bật <b>Dựng theo lời thoại và SRT</b>, chọn <b>Nhiều góc · Dùng thử</b> rồi chọn <b>Nâng cao</b> ở mục Chuyển động. Bạn có thể chọn phong cách, mức độ cử chỉ và cách tương tác. Nếu ảnh không phù hợp, hãy xem cách Linh đã giới thiệu sản phẩm và cảnh báo bên dưới video. Chế độ Cinematic AI chưa có mô hình hỗ trợ trên máy.</p>
     <p><b>Liền cảnh · Máy cố định</b> giữ Linh và sản phẩm trong khung hình. Chọn ảnh, SRT và nếu có, giọng đọc cùng lời. MP4 chỉ lấy tiếng. Bỏ trống ô giọng để Linh đọc theo từng mốc. Nếu dùng tiếng gốc đã có nhạc, tắt Nhạc nền. Video kết thúc theo bản thu hoặc theo mốc cuối SRT khi tự đọc. Chữ trên hình có thể tắt riêng.</p>
     <p><b>Minh</b> dùng giọng nam tiếng Việt trên máy. Chọn Minh trước khi tải ảnh để xem bản mẫu. Minh chỉ tay theo lời thoại và dùng ảnh gốc cho cảnh cận. Cảnh xoay vật 3D là ví dụ riêng. Xem điều kiện sử dụng giọng Điềm Đạm trong README trước khi đăng quảng cáo.</p>
     <p><b>Linh</b> dùng ảnh tách nền và phối cảnh theo chiều sâu. Hỗ trợ ướm áo, quần, váy, kính, mũ và tai nghe. Linh có thể đưa món nhỏ lên tay, giới thiệu đồ trên bàn hoặc đứng bên món lớn. Khi chưa xác định được sản phẩm hoặc khó tách nền, Linh trình bày nguyên ảnh. Tỉ lệ ghép chỉ mang tính minh họa.</p>

@@ -2,6 +2,10 @@
 
 Ứng dụng Windows ghép ảnh sản phẩm vào cảnh review với hai nhân vật ảo, Linh và Minh. Video dọc mặc định 1080 × 1920, 30 hình/giây khi dựng trên máy, giọng nữ tiếng Việt, có tùy chọn nhạc nền và phụ đề.
 
+[Báo cáo Motion V3, video đối chiếu và cách đo](MOTION_V3_REPORT.md)
+
+Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **Chuyển động → Nâng cao** để điều chỉnh phong cách, mức cử chỉ và cách tương tác với sản phẩm. Tiêu chuẩn vẫn được chọn mặc định. Khi không xác nhận được điểm cầm, Linh chuyển sang cảnh bàn và ảnh gốc. Cinematic AI chưa khả dụng trên cấu hình đã thử.
+
 [Bản nâng cấp giai đoạn 2, thử cầm sản phẩm, tiếp tục dựng và kết quả huấn luyện](PHASE2.md)
 
 [Báo cáo giai đoạn 1, vị trí sửa lỗi và hướng dẫn xác minh trên Windows](BAO_CAO.md)

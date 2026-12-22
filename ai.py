@@ -11,6 +11,7 @@ import subprocess
 import time
 from runtime_support import retry_io
 from checkpoints import Journal, read
+from blind_review import register as register_blind
 from resources import memory, check_ram
 import os
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
@@ -37,6 +38,7 @@ app.config.update(MAX_CONTENT_LENGTH=116*1024*1024, MAX_FORM_PARTS=26,
                   TRUSTED_HOSTS=["127.0.0.1", "localhost"])
 app.json.ensure_ascii = False
 OUTPUT = ROOT / "output"
+register_blind(app,lambda: OUTPUT)
 SAMPLES = {"headphones", "cardigan"}
 pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="render")
 def job_limit():
@@ -107,7 +109,9 @@ def options(form):
     target = form.get("target_seconds", "")
     if target not in ("", "15", "30"):
         raise ValueError("Hãy chọn độ dài tự động, 15 hoặc 30 giây.")
-    return dict(price=price, seconds=int(target or 0), quality=quality,highlight=form.get("highlight")!="0",faithful=form.get("faithful")!="0",
+    from direction import parse
+    motion=parse(form,presentation)
+    return dict(motion=motion,price=price, seconds=int(target or 0), quality=quality,highlight=form.get("highlight")!="0",faithful=form.get("faithful")!="0",
                 presentation=presentation, name=clean(form.get("name", ""), 50), notes=clean(form.get("notes", ""), 240),
                 delivery=delivery, group=group, sample=sample,
                 tone=tone, script=script, captions=form.get("captions") != "0",
@@ -207,7 +211,7 @@ def produce(key, images, settings):
                           group=group, sample=settings["sample"], delivery=settings["delivery"],
                           presentation=settings["presentation"], report=record_mode,
                           quality=settings["quality"],highlight=settings["highlight"],faithful=settings["faithful"],
-                          timeline=timeline, journal=cp, audit=lambda results: stage.update(checks=results))
+                          timeline=timeline, journal=cp, motion_options=settings.get("motion"), audit=lambda results: stage.update(checks=results))
         stage["quality"] = settings["quality"]
         if cp:
             stage["checkpoint"]=cp.report()

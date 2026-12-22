@@ -90,11 +90,11 @@ def shot_plan(shots, speech, sample):
     return shots,[*cuts,duration]
 
 
-def motion_tracks(shots,speech,tone):
+def motion_tracks(shots,speech,tone,cues=None):
     expressions=list(performance(speech,FPS,tone))
     follow=None
     if any(s.gesture in (12,13,14,15) for s in shots):
-        follow=Follow(presenter.Performance(speech),expressions,FPS)
+        follow=Follow(cues or presenter.Performance(speech),expressions,FPS)
     return expressions,follow
 
 
@@ -222,7 +222,7 @@ def work_files(parent):
 def render(images, title, lines, dest, tone="friendly", captions=True, music=True,
            update=lambda *args: None, *, group="other", sample=None, delivery="natural",
            presentation="auto", report=None, quality="standard", highlight=True,
-           faithful=True, audit=None, timeline=None, journal=None):
+           faithful=True, audit=None, timeline=None, journal=None, motion_options=None):
     if quality not in PROFILES:
         raise ValueError("Cấu hình xuất video không hợp lệ.")
     size,mbps = PROFILES[quality]
@@ -263,7 +263,7 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             shots=plan[0]
         elif demo:
             mode="demo"
-            plan,angles,notes=filming.arrange(images,group,title,speech,size)
+            plan,angles,notes=filming.arrange(images,group,title,speech,size,motion_options)
             shots=plan[0]
             notices.extend(notes)
         elif flow:
@@ -292,12 +292,23 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
         results["warnings"].extend(notices)
         if demo:
             results["angles"]=angles
+        cues=None
+        enhanced=demo and bool(motion_options)
         if flow or demo:
             cues=presenter.Performance(speech)
+            if enhanced:
+                from choreography import Choreography
+                cues=Choreography(speech,plan,cues)
+                results["motion_v3"]=dict(shots[0].direction,events=cues.events)
+                for shot in shots:
+                    if shot.grasp:
+                        results["motion_v3"]["grasp"]=shot.grasp
             results.update(gesture_times=[round(x.time,3) for x in cues.beats],
                            blink_times=[round(float(b[0]),3) for b in cues.blinks],
                            source="recording" if timeline and timeline.audio else "piper",
                            srt_cues=len(speech.captions) if timeline else 0)
+        if enhanced and not any(s.gesture in (12,13,14) for s in shots):
+            results["warnings"].append("Góc này dùng chuyển động cơ thể tiêu chuẩn vì chưa có khớp nâng cao.")
         if male:
             if not masked:
                 results["warnings"].append("Khó tách nền. Minh chỉ vào nguyên ảnh trên bàn.")
@@ -306,8 +317,15 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             if plan[1][1]<1.45:
                 results["warnings"].append("Lời đọc quá ngắn để thực hiện trọn động tác chỉ tay.")
         total=ceil(speech.duration*FPS)
-        motion=journal.motion(lambda:motion_tracks(shots,speech,tone)) if journal else None
-        lips=journal.lips(speech,total) if journal else None
+        def tracks():
+            return motion_tracks(shots,speech,tone,cues)
+        motion=journal.motion(tracks) if journal else tracks() if enhanced else None
+        create_lips=None
+        if enhanced:
+            from choreography import lip_track
+            def create_lips():
+                return lip_track(speech,total)
+        lips=journal.lips(speech,total,create_lips) if journal else create_lips() if enhanced else None
         measures=[]
         start=journal.meta.get("reused",0) if journal else 0
         frames = local_frames(shots, sample, speech, update, tone,size=size,plan=plan,

@@ -140,6 +140,8 @@ in vec2 uv;
 uniform bool grasp;
 uniform vec4 aperture;
 uniform bool holdingItem;
+uniform vec3 gripLocal;
+uniform bool planned;
 uniform vec2 anchor;
 uniform vec4 jointPose;
 uniform vec3 motion;
@@ -201,18 +203,37 @@ void main(){
         v.z=54.*index+42.*loose;
         digit=index;
     }
+    if(planned) {
+        // Measure the thumb and finger bases in the same local frame as
+        // the grasp point. Bring the distal joints behind the near plane
+        // before rotating the common assembly about the object.
+        centre-=gripLocal.xy;
+        // At the web of the thumb the skin curves around the edge.
+        // Cap the depth gradient before the nail and the finger bases.
+        float thumb=smoothstep(959.,1020.,y+clamp(.86*(847.-x),-12.,43.));
+        float fingers=(1.-thumb)*smoothstep(886.,1006.,x);
+        float distal=max(0.,v.x-1067.);
+        float wrap=curl*mix(.78,1.04,gripLocal.z);
+        v.x-=distal*(1.-cos(wrap))*fingers;
+        v.z=mix(-37.,24.,thumb)-distal*sin(wrap)*fingers*.44;
+    }
     vec3 arm=v-vec3(centre,0.);
+    if(planned) arm.xy=rot(gripLocal.z)*arm.xy;
     arm.xz=rot(twist)*arm.xz;
     arm.xy=rot(roll)*arm.xy;
     // Wrist flexion is independent of the angle made by the forearm.
     vec3 wrist=vec3(vec2(529.,grasp?888.:213.)-centre,0.);
+    if(planned) wrist.xy=rot(gripLocal.z)*wrist.xy;
     wrist.xz=rot(twist)*wrist.xz;
     wrist.xy=rot(roll)*wrist.xy;
     vec3 forearm=vec3(x-529.,y-(grasp?888.:213.),0.);
     forearm.xy=rot(flex)*forearm.xy;
     forearm.z-=max(0.,529.-x)*.20;
     arm=mix(wrist+forearm,arm,palm);
-    vec2 screen=anchor+motion.xy+arm.xy*scale/(1.-arm.z*.00023);
+    // Match the object's projection exactly while grasping. Preserve
+    // the previous camera transform for static and Standard shots.
+    float perspective=planned ? scale/2100. : .00023;
+    vec2 screen=anchor+motion.xy+arm.xy*scale/(1.-arm.z*perspective);
     depth=arm.z*scale;
     light=1.-.064*twist-.043*digit*curl+.028*roll-.068*proximity;
     gl_Position=vec4(screen/stage*vec2(2.,-2.)+vec2(-1.,1.),clamp(-depth/500.,-.95,.95),1.);
@@ -368,6 +389,8 @@ class TableStage:
         self.hand["grasp"] = grasp
         self.hand["aperture"] = aperture
         self.hand["holdingItem"] = getattr(self,"holding_item",False)
+        self.hand["gripLocal"] = getattr(self,"grip_local",(0.,0.,0.))
+        self.hand["planned"] = hasattr(self,"grip_local")
         self.hand["anchor"] = anchor
         self.hand["scale"] = s
         self.hand["motion"] = (*offset,0.)

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đánh giá hai video · Linh Studio</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='blind.css') }}">
+  <script defer src="{{ url_for('static', filename='blind.js') }}"></script>
+</head>
+<body>
+<main>
+  <header><span>Linh Studio</span><h1>Đánh giá hai video</h1></header>
+  {% if not voted %}
+    <p>Hãy xem và nghe trọn hai video trước khi chọn. Bạn có thể phát lại từng đoạn. Thứ tự A và B được chọn ngẫu nhiên.</p>
+    <section aria-label="Hai video">
+      {% for letter in ('A', 'B') %}
+        <article>
+          <h2>Video {{ letter }}</h2>
+          <video controls playsinline preload="metadata" aria-label="Video {{ letter }}"
+                 src="{{ url_for('blind_video',token=token,letter=letter) }}"></video>
+        </article>
+      {% endfor %}
+    </section>
+    <form method="post" action="{{ url_for('blind_vote',token=token) }}">
+      {% for key, title in criteria.items() %}
+      <fieldset>
+        <legend>{{ title }}</legend>
+        {% for value, label in choices.items() %}
+        <label><input required type="radio" name="{{ key }}" value="{{ value }}"><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+      <p>Chỉ lưu năm lựa chọn trên máy, không cần nhập tên. Mỗi phiếu chỉ gửi được một lần.</p>
+      <button type="submit">Gửi đánh giá</button>
+    </form>
+  {% endif %}
+  <p role="status" id="status">{% if voted %}Đã ghi nhận phiếu này. Cảm ơn bạn đã đánh giá.{% endif %}</p>
+</main>
+</body>
+</html>

@@ -57,7 +57,15 @@ def write(path,value):
 
 
 def read(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    # On Windows a reader can briefly see EACCES during the manifest swap.
+    # Never replay work or retry malformed JSON, missing files or data blobs.
+    for attempt in range(4):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except PermissionError:
+            if path.name!="job.json" or os.name!="nt" or attempt==3:
+                raise
+            time.sleep(.025*2**attempt)
 
 
 @lru_cache(maxsize=1)
@@ -167,7 +175,7 @@ class Journal:
                 atomic(self.file("input.bin"),lambda f:f.write(timeline.audio))
                 names.append("input.bin")
         write(self.file("settings.json"),config)
-        self.meta["config"]={k:config.get(k) for k in ("quality","tone","group","delivery","presentation","music","captions","faithful","highlight")}
+        self.meta["config"]={k:config.get(k) for k in ("quality","tone","group","delivery","presentation","music","captions","faithful","highlight","motion")}
         self.commit("product",names,3)
 
     def open(self):
@@ -283,9 +291,10 @@ class Journal:
                 follow.outputs=z["joints"]
             return [Expression(*v) for v in z["poses"]],follow
 
-    def lips(self,speech,total):
+    def lips(self,speech,total,create=None):
         if not self.has("lips"):
-            self.arrays("lips",dict(poses=np.array([speech.pose(i/30) for i in range(total)])))
+            poses=create() if create else np.array([speech.pose(i/30) for i in range(total)])
+            self.arrays("lips",dict(poses=poses))
             self.commit("lips",["lips.npz"],29)
         with np.load(self.file("lips.npz"),allow_pickle=False) as z:
             return z["poses"]

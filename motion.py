@@ -24,6 +24,8 @@ class Shot:
     source_id: int = 0
     detail_view: tuple = ()
     pickup: str = ""
+    grasp: dict | None = None
+    direction: dict | None = None
 
     def crop(self, box, interaction="", contact=(0., 0.)):
         def shift(p):
@@ -295,6 +297,7 @@ uniform float carry;
 uniform vec3 chest, cervical, framing;
 uniform vec4 lag;
 uniform vec3 camera, turn, posture;
+uniform vec4 supportMove;
 uniform vec2 affect;
 uniform vec4 lips;
 uniform float time, beat;
@@ -374,7 +377,27 @@ vec4 projectPoint(vec2 uv) {
             vec3 wrist=vec3((center*2.-1.)*aspect*2.1,2.1);
             palm=joint(palm,wrist,vec3(.024*beat,.012*lean,.029*beat+.003*wave),1.);
             palm.xy+=vec2(-.012*beat,.041*beat+.009*breath);
-            p=mix(p,palm,load);
+            if(gesture==14 && any(notEqual(supportMove,vec4(0.)))) {
+                // IK in the calibrated plane of the palm plate. Blend bone
+                // displacements along the forearm, carry the prop rigidly.
+                vec2 shoulder=vec2(535.,857.), elbow=vec2(565.,1264.);
+                vec2 wristPx=vec2(657.,1000.);
+                vec2 top=shoulder+spin(supportMove.z)*(plate-shoulder)-plate;
+                vec2 low=wristPx+supportMove.xy+spin(supportMove.w)*(plate-wristPx)-plate;
+                float sleeve=smoothstep(470.,556.,plate.x)*smoothstep(874.,1050.,plate.y)
+                    *(1.-smoothstep(1303.,1400.,plate.y))*person;
+                float radius=1.-smoothstep(54.,113.,abs(plate.x-657.+.35*(plate.y-1000.)));
+                float forearm=smoothstep(905.,983.,plate.y)*(1.-smoothstep(1258.,1340.,plate.y))*radius;
+                vec2 offset=mix(top,low,forearm);
+                float held=smoothstep(542.,591.,plate.x)*smoothstep(402.,548.,plate.y)
+                    *(1.-smoothstep(1020.,1100.,plate.y));
+                offset=mix(offset,supportMove.xy,held);
+                vec3 aligned=vec3((uv*2.-1.)*aspect*2.1,2.1);
+                aligned.xy+=offset*vec2(1.,-1.)*(lips.z/112.)*(2.1/640.);
+                p=mix(p,aligned,max(held,max(sleeve,forearm)));
+            } else {
+                p=mix(p,palm,load);
+            }
         } else if (gesture==9 || gesture==10) {
             // Open-palm presentation from the elbow, followed by the wrist.
             vec2 elbow=gesture==9 ? vec2(.58,.53) : vec2(.35,.37);

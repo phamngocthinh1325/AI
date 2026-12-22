@@ -317,6 +317,8 @@ class Camera:
 
     def load(self, shot, action=None):
         self.action = action
+        self.direction = shot.direction
+        self.program["supportMove"] = (0.,0.,0.,0.)
         self.lens = shot.detail_view if shot.gesture==13 else ()
         if shot.portrait=="minh" and "minh" not in self.surfaces:
             with np.load(Path(__file__).with_name("assets")/"minh_face.npz",allow_pickle=False) as data:

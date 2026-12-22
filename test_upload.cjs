@@ -30,6 +30,9 @@ function studio(search = "", simulate) {
   nodes.tone.value = "friendly";
   nodes.group.value = "auto";
   nodes.presentation.value = "auto";
+  nodes.motionQuality.value = "standard";
+  nodes.reviewStyle.value = nodes.movementIntensity.value = "natural";
+  nodes.productInteraction.value = "auto";
   const document = {
     body: { dataset: { ready: "0" } },
     getElementById: id => nodes[id],
@@ -292,4 +295,98 @@ test("price and duration apply only to generated copy",async()=>{
   await tick();
   assert.equal(posts[1].body.get("price"),null);
   assert.equal(posts[1].body.get("target_seconds"),null);
+});
+
+const motionKeys=["motion_quality","review_style","movement_intensity","product_interaction"];
+function motionValues(form) {
+  return motionKeys.map(k=>form.get(k));
+}
+function submitDemo(nodes) {
+  nodes.form.onsubmit({preventDefault(){}});
+  return tick();
+}
+test("demo defaults to the original upload, cinematic cannot silently fall back", async()=>{
+  const {nodes,posts}=studio("?mode=demo");
+  assert.equal(nodes.motionPanel.hidden,false);
+  assert.equal(nodes.motionSettings.hidden,true);
+  assert.equal(nodes.motionSettings.disabled,true);
+  nodes.files.onchange({target:{files:[new File(["1"],"front.png")]}});
+  nodes.motionQuality.value="cinematic";
+  nodes.motionQuality.onchange();
+  await submitDemo(nodes);
+  assert.equal(posts.length,0);
+  assert.match(nodes.error.textContent,/Cinematic AI/);
+  nodes.motionQuality.value="standard";
+  nodes.motionQuality.onchange();
+  await submitDemo(nodes);
+  assert.deepEqual(motionValues(posts[0].body),[null,null,null,null]);
+});
+
+test("enhanced demo sends all choices with SRT, recording and real image angles", async()=>{
+  const {nodes,posts}=studio("?mode=demo",(path,opts,n,id)=>Response.json({
+    id,state:"done",presentation:"demo",checks:{motion_v3:{decision:"Giới thiệu trên bàn."},
+      warnings:["Không xác định được điểm cầm."]}
+  }));
+  nodes.motionQuality.value="enhanced";
+  nodes.motionQuality.onchange();
+  assert.equal(nodes.motionSettings.hidden,false);
+  assert.equal(nodes.motionSettings.disabled,false);
+  nodes.reviewStyle.value="demonstration";
+  nodes.movementIntensity.value="expressive";
+  nodes.productInteraction.value="hold";
+  nodes.productInteraction.onchange();
+  assert.match(nodes.motionHint.textContent,/điểm cầm/);
+  nodes.files.onchange({target:{files:[new File(["1"],"front.png"),new File(["2"],"back.png")]}});
+  nodes.srt.files=[new File(["text"],"text.srt")];
+  nodes.voice.files=[new File(["voice"],"voice.wav")];
+  nodes.voice.onchange();
+  await submitDemo(nodes);
+  assert.equal(nodes.error.textContent,"");
+  assert.equal(posts.length,1);
+  const form=posts[0].body;
+  assert.deepEqual(motionValues(form),["enhanced","demonstration","expressive","hold"]);
+  assert.equal(form.get("presentation"),"demo");
+  assert.equal(form.get("srt").name,"text.srt");
+  assert.equal(form.get("voice").name,"voice.wav");
+  assert.equal(form.getAll("images").length,2);
+  assert.match(nodes.checks.textContent,/Giới thiệu trên bàn\./);
+  assert.match(nodes.checks.textContent,/Không xác định được điểm cầm\./);
+  assert.equal(nodes.productInteraction.value,"hold");
+});
+
+test("switching away from multi-angle hides controls and omits enhanced fields",async()=>{
+  const {nodes,posts}=studio("?mode=demo");
+  nodes.motionQuality.value="enhanced";
+  nodes.motionQuality.onchange();
+  nodes.files.onchange({target:{files:[new File(["1"],"front.png")]}});
+  nodes.direction.value="flow";
+  nodes.direction.onchange();
+  assert.equal(nodes.motionPanel.hidden,true);
+  assert.equal(nodes.motionQuality.disabled,true);
+  assert.equal(nodes.motionSettings.disabled,true);
+  await submitDemo(nodes);
+  nodes.direction.value="demo";
+  nodes.direction.onchange();
+  assert.equal(nodes.motionSettings.hidden,false);
+  nodes.actor.value="minh";
+  nodes.actor.onchange();
+  assert.equal(nodes.motionPanel.hidden,true);
+  await submitDemo(nodes);
+  for(const post of posts) assert.deepEqual(motionValues(post.body),[null,null,null,null]);
+  assert.deepEqual(posts.map(p=>p.body.get("presentation")),["flow","minh"]);
+});
+
+test("changing the selected interaction after an error allocates a new submission key",async()=>{
+  const {nodes,posts}=studio("?mode=demo",(path,opts,n,id)=>n===1 ?
+    Response.json({error:"Ảnh không hợp lệ"},{status:400}) : Response.json({state:"done",id}));
+  nodes.motionQuality.value="enhanced";
+  nodes.motionQuality.onchange();
+  nodes.files.onchange({target:{files:[new File(["1"],"front.png")]}});
+  await submitDemo(nodes);
+  assert.deepEqual(motionValues(posts[0].body),["enhanced","natural","natural","auto"]);
+  nodes.productInteraction.value="table";
+  nodes.productInteraction.onchange();
+  await nodes.retry.onclick();
+  assert.equal(posts[1].body.get("product_interaction"),"table");
+  assert.notEqual(posts[0].headers["Idempotency-Key"],posts[1].headers["Idempotency-Key"]);
 });

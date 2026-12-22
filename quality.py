@@ -144,7 +144,7 @@ def verify_pickup(frames, fps, start, end, shot):
     residual=[]
     for i in range(int(np.ceil(start*fps))+3,int(np.ceil(end*fps))-1):
         u=(i/fps-start)/(end-start)
-        x,y,w,h,pivot,yaw,roll,*_=pose(shot.pickup,geo,u)
+        x,y,w,h,pivot,yaw,roll,*_=pose(shot.pickup,geo,u,shot.grasp)
         dx,dy=xx-x,yy-y
         px=np.cos(roll)*dx+np.sin(roll)*dy
         py=-np.sin(roll)*dx+np.cos(roll)*dy

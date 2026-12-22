@@ -13,11 +13,12 @@ def worker(root,mode):
     ai.restore_queue()
     client=ai.app.test_client()
     headers={"X-Linh-Studio":"1"}
-    if mode=="new":
+    if mode in ("new","enhanced"):
         with (Path(__file__).parent/"assets"/"mint.png").open("rb") as stream:
             resp=client.post("/api/create",headers=headers,data={
                 "images":(stream,"phone.png"),"presentation":"demo","group":"tech",
                 "name":"Điện thoại Mint","quality":"draft","music":"0",
+                "motion_quality":"enhanced" if mode=="enhanced" else "standard",
                 "script":"Bạn thích màu xanh này không? Đây là chiếc điện thoại Mint. Mình cầm lên để bạn nhìn gần hơn nhé. Mặt lưng màu xanh nhạt. Bạn thấy thiết kế này thế nào?"})
         assert resp.status_code==202,resp.data
         key=resp.json["id"]
@@ -36,11 +37,12 @@ def worker(root,mode):
     print(key,job["checkpoint"]["reused_frames"],job["checks"]["frames"],flush=True)
 
 
-def run(corrupt=False,encode=False):
+def run(corrupt=False,encode=False,enhanced=False):
+    from checkpoints import read
     root=Path("tmp")/("restart-"+uuid.uuid4().hex)
     root.mkdir(parents=True)
     cmd=[sys.executable,"-X","utf8",str(Path(__file__).resolve()),str(root)]
-    proc=subprocess.Popen([*cmd,"new"])
+    proc=subprocess.Popen([*cmd,"enhanced" if enhanced else "new"])
     try:
         until=time.monotonic()+160
         while time.monotonic()<until:
@@ -51,7 +53,7 @@ def run(corrupt=False,encode=False):
                 folder=root/".resume"/key
                 path=folder/"job.json"
                 if path.exists():
-                    meta=json.loads(path.read_text(encoding="utf8"))
+                    meta=read(path)
                     if encode:
                         if "render" in meta["stages"] and list(folder.glob("?*movie.mp4")):
                             break
@@ -65,7 +67,7 @@ def run(corrupt=False,encode=False):
             proc.kill()
             proc.wait(timeout=10)
     print("Stopped own worker",proc.pid,proc.returncode,flush=True)
-    count=sum(b["frames"] for b in json.loads(path.read_text(encoding="utf8"))["blocks"])
+    count=sum(b["frames"] for b in read(path)["blocks"])
     if corrupt:
         (folder/"chunk0001.mkv").write_bytes(b"truncated")
         count=60
@@ -76,12 +78,16 @@ def run(corrupt=False,encode=False):
         assert count==record["checks"]["frames"]
     assert len(record["checkpoint"]["completed"])==8
     assert record["checks"]["pickup"]["held_frames"]>0
+    if enhanced:
+        movement=record["checks"]["motion_v3"]
+        assert movement["mode"]=="enhanced" and movement["grasp"]["accepted"]
+        assert record["checks"]["pickup_pixels"]["samples"]>100
     assert not folder.exists()
     print("PASS",root,record["checks"]["pickup"],flush=True)
 
 
 if __name__=="__main__":
-    if len(sys.argv)==3:
+    if len(sys.argv)==3 and not sys.argv[1].startswith("--"):
         worker(Path(sys.argv[1]),sys.argv[2])
     else:
-        run("--corrupt" in sys.argv,"--encode" in sys.argv)
+        run("--corrupt" in sys.argv,"--encode" in sys.argv,"--enhanced" in sys.argv)

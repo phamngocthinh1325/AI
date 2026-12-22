@@ -133,6 +133,8 @@ h3{margin-top:18px;font-size:16px}
 #checks::first-line{font-weight:600}
 #flowPanel{border:1px solid #f1dce4;background:var(--tint);border-radius:12px;margin-bottom:18px;padding:13px 15px}
 #flowSwitch{font-weight:650;font-size:15px}
+#flowSwitch i{flex:none}
+#flowHint{display:block;margin:6px 0 0 42px;line-height:1.5;color:#62505a}
 #soundInputs{font-size:13px;line-height:1.5}
 #soundInputs p{color:#62505a;margin:10px 0}
 .tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -142,10 +144,24 @@ h3{margin-top:18px;font-size:16px}
 .tracks input::file-selector-button{padding:7px;border:1px solid #d9bcc7;background:white;color:#99224c;cursor:pointer;border-radius:7px;font-family:inherit}
 #clearTrack{font-size:13px}
 @media(max-width:520px){.tracks{grid-template-columns:1fr}}
-#directorRow{padding-top:12px;font-size:14px;font-weight:600}
-#direction{max-width:72%;background:#fff;font-size:14px}
+#directorRow,#motionRow{font-size:14px;font-weight:600}
+#directorRow{padding-top:12px}
+#direction,#motionQuality{width:min(232px,68%);font-size:14px}
+#motionPanel{container-type:inline-size;border-block:1px solid #f1dce4;margin:12px 0 14px;padding:12px 0}
+#motionSettings{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 0}
+#motionSettings label{min-width:0}
+#motionSettings select{display:block}
+#motionPanel #motionHint{margin:8px 0 0}
+@container (max-width:392px){#motionSettings{grid-template-columns:1fr}}
+#checks{overflow-wrap:anywhere}
 #angleHint{margin:10px 0 13px}
-@media(max-width:420px){#directorRow{align-items:stretch;flex-direction:column}#direction{max-width:100%}}
+@media(max-width:480px){
+  #directorRow,#motionRow{align-items:stretch;flex-direction:column}
+  #direction,#motionQuality{width:100%}
+  #motionSettings{grid-template-columns:1fr}
+  #motionPanel select,#direction{min-height:44px;padding-inline:8px}
+  #flowHint{margin-left:0}
+}
 
 #uploadState{margin-top:12px;font-size:14px;color:#6b4b55}
 #uploadState[data-state="success"]{color:#146447}
