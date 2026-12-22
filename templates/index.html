@@ -39,6 +39,19 @@
   <div class="columns">
     <form class="panel" id="form">
       <fieldset id="controls">
+        <section id="recovery" {% if not recovery %}hidden{% endif %}>
+          <h2>Video đang dựng dở</h2>
+          {% for job in recovery %}
+          <div class="resumable">
+            <p>{{ job.started|replace("T"," · ") }} · {{ job.frames }} khung đã lưu</p>
+            {% if job.error %}<small>{{ job.error }}</small>{% endif %}
+            <div class="row">
+              <button class="plain" type="button" data-resume="{{ job.id }}">Tiếp tục dựng</button>
+              <button class="plain" type="button" data-cancel="{{ job.id }}">Hủy và xóa mốc</button>
+            </div>
+          </div>
+          {% endfor %}
+        </section>
         <div id="flowPanel">
           <label class="switch" id="flowSwitch"><input type="checkbox" id="flow"><i></i>Dựng theo lời thoại và SRT</label>
           <div id="soundInputs" hidden>
@@ -78,8 +91,11 @@
           <small id="photoLimit">JPG, PNG, WebP · Tối đa 5 ảnh, 10 MB mỗi ảnh</small>
         </label>
         <div id="boot" role="status">Đang khởi động Linh Studio… Nếu thông báo này vẫn còn, hãy nhấn Ctrl + F5 để tải lại.</div>
+        <small class="retention">Trong lúc dựng, ảnh và bản thu được lưu tạm trên máy để có thể tiếp tục sau gián đoạn. Dữ liệu tạm được dọn khi hoàn tất hoặc khi bạn hủy mốc.</small>
+        <div id="uploadState" role="status" hidden></div>
         <div id="error" role="alert" hidden></div>
-        <div id="chosen" hidden><div id="thumbs"></div><button type="button" class="plain" id="reset">Xóa ảnh</button></div>
+        <button type="button" class="plain" id="retry" hidden>Thử lại</button>
+        <div id="chosen" hidden><div id="thumbs"></div><button type="button" class="plain" id="reset">Đặt lại sản phẩm</button></div>
         <div class="examples">Thử ảnh mẫu
           <button type="button" data-sample="cardigan"><img src="/static/cardigan.png" alt="">Áo len</button>
           <button type="button" data-sample="headphones"><img src="/static/headphones.png" alt="">Tai nghe</button>
@@ -139,6 +155,15 @@
             </label>
             <label>Tên sản phẩm<input id="name" maxlength="50" placeholder="Tự đặt theo ảnh"></label>
             <label>Điểm nổi bật<input id="notes" maxlength="240" placeholder="Chi tiết bạn muốn giới thiệu"></label>
+            <label>Giá (đồng, tùy chọn)<input id="price" inputmode="numeric" maxlength="12" pattern="[1-9][0-9]{0,11}" placeholder="Ví dụ 1290000"></label>
+            <label>Độ dài lời tự viết
+              <select id="targetSeconds">
+                <option value="">Tự động theo nội dung</option>
+                <option value="15">Tối đa khoảng 15 giây</option>
+                <option value="30">Tối đa khoảng 30 giây</option>
+              </select>
+              <small>Chỉ áp dụng cho kịch bản tự động. Lời riêng và SRT giữ nguyên nội dung.</small>
+            </label>
             <label>Chất lượng xuất
               <select id="quality">
                 <option value="standard">Full HD · 1080p · 10 Mbps</option>

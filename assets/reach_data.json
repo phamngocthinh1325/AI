@@ -1,0 +1,119 @@
+{
+  "source": "https://github.com/Reyhaneh-Sabbagh/Grasp-Dataset",
+  "commit": "83fa3bdcdda37b5f80978fc7f8c17a1de04dfc7b",
+  "license": "GRASP_LICENSE.txt",
+  "trials": {
+    "reach_joint": {
+      "train": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "validation": [
+        6
+      ],
+      "test": [
+        7
+      ]
+    },
+    "reach_metrics": {
+      "train": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "validation": [
+        8,
+        9
+      ],
+      "test": [
+        10,
+        11
+      ]
+    }
+  },
+  "files": {
+    "Task1_Reaching_User0.csv": {
+      "bytes": 9687292,
+      "git_blob_sha1": "ffb88b17f5d7e21f615d82ae5e13be34eac4662b"
+    },
+    "Task1_Reaching_User1.csv": {
+      "bytes": 10231367,
+      "git_blob_sha1": "af738b61bc964767bea81143db3b4c8f416f737a"
+    },
+    "Task1_Reaching_User10.csv": {
+      "bytes": 10276336,
+      "git_blob_sha1": "abf75e6edac05b4a9db4c098653fa785a4286ad0"
+    },
+    "Task1_Reaching_User11.csv": {
+      "bytes": 9941541,
+      "git_blob_sha1": "a2d184343add8692b3ab7a30ceda0a23f52c9c85"
+    },
+    "Task1_Reaching_User4.csv": {
+      "bytes": 8815472,
+      "git_blob_sha1": "5ac9d019357f4c39175910ac267529e985762a31"
+    },
+    "Task1_Reaching_User5.csv": {
+      "bytes": 8867625,
+      "git_blob_sha1": "dec8d0c669a9f44636cec34bb952adc3192913c2"
+    },
+    "Task1_Reaching_User6.csv": {
+      "bytes": 10499302,
+      "git_blob_sha1": "95d6948646348998533bbfc045b45d11c715bcfe"
+    },
+    "Task1_Reaching_User7.csv": {
+      "bytes": 12284473,
+      "git_blob_sha1": "e3b1bf83b4556cb33713a6d4d3e626652d7f88bb"
+    },
+    "Task1_Reaching_User8.csv": {
+      "bytes": 9751413,
+      "git_blob_sha1": "e163366e321f49c9aa0dd7879aa310ab0ae2e909"
+    },
+    "Task1_Reaching_User9.csv": {
+      "bytes": 8731463,
+      "git_blob_sha1": "e7448342ebc5b32536e9d361c72069c891e91c87"
+    },
+    "Task3_Reaching_User0.csv": {
+      "bytes": 12935808,
+      "git_blob_sha1": "174a6a103a9034f99202bd514498f30e4eb37c63"
+    },
+    "Task3_Reaching_User1.csv": {
+      "bytes": 13009358,
+      "git_blob_sha1": "da54d8a0f75684fd4fa8c313f92e280f3763940d"
+    },
+    "Task3_Reaching_User10.csv": {
+      "bytes": 12437971,
+      "git_blob_sha1": "11baef4849769b1b0742a643d6adfb3e69b2442b"
+    },
+    "Task3_Reaching_User11.csv": {
+      "bytes": 12549524,
+      "git_blob_sha1": "23cf945852ccfeb1d0411bf119760b2b11b7639c"
+    },
+    "Task3_Reaching_User4.csv": {
+      "bytes": 12783348,
+      "git_blob_sha1": "adf6fea82896ab1ac33c5e9fb358f6e66060078b"
+    },
+    "Task3_Reaching_User5.csv": {
+      "bytes": 11002064,
+      "git_blob_sha1": "53d96a5535f0b523fac0bc547f2e9863f216154f"
+    },
+    "Task3_Reaching_User6.csv": {
+      "bytes": 15559512,
+      "git_blob_sha1": "b89edf41e6fb7245912f25d32ec29afe9316e957"
+    },
+    "Task3_Reaching_User7.csv": {
+      "bytes": 15068149,
+      "git_blob_sha1": "31eabc40617c221f0dd59bfa47eaa7af65d823ab"
+    },
+    "Task3_Reaching_User8.csv": {
+      "bytes": 12005455,
+      "git_blob_sha1": "426aa2b6fbe765f31fcaf0e6f6110bcf256fa088"
+    },
+    "Task3_Reaching_User9.csv": {
+      "bytes": 12087082,
+      "git_blob_sha1": "1313a3ad6431b093a48b2c562d622d8a1cb677ac"
+    }
+  }
+}

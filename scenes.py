@@ -4,7 +4,7 @@ from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 from interaction import Arm
-from motion import VERT, FRAG, Action, Expression, Shot, wearer, example, drive
+from motion import VERT, FRAG, Action, Expression, wearer, example, drive
 import sys
 
 import numpy as np
@@ -96,7 +96,7 @@ def garment(base, piece, group):
     return base
 
 
-def presented(piece, group, name):
+def presented(piece, group, name, *, palm_bounds=(315,436)):
     if group in {"top", "bottom", "outfit"}:
         source = ROOT/"static/linh.png" if group == "top" else ASSETS/"body.png"
         base = Image.open(source).convert("RGB").resize((941, 1672))
@@ -120,9 +120,10 @@ def presented(piece, group, name):
         place(base, cans, 246, 80)
         return base
     base = Image.open(ASSETS / "hand.png").convert("RGB").resize((941, 1672))
-    piece = ImageOps.contain(piece, (315, 436), Image.Resampling.LANCZOS)
+    piece = ImageOps.contain(piece, palm_bounds, Image.Resampling.LANCZOS)
     shadow = Image.new("L", base.size)
-    ImageDraw.Draw(shadow).ellipse((667, 956, 854, 989), fill=98)
+    half=min(94,max(22,piece.width//2))
+    ImageDraw.Draw(shadow).ellipse((755-half,962,755+half,990),fill=98)
     base.paste((48, 26, 30), (0, 0, *base.size), shadow.filter(ImageFilter.GaussianBlur(13)))
     place(base, piece, 755-piece.width//2, 985-piece.height)
     return base

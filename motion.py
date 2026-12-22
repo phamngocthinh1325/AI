@@ -23,6 +23,7 @@ class Shot:
     surface: str = ""
     source_id: int = 0
     detail_view: tuple = ()
+    pickup: str = ""
 
     def crop(self, box, interaction="", contact=(0., 0.)):
         def shift(p):
@@ -150,7 +151,9 @@ def performance(speech, fps, tone="friendly"):
         last = onset
 
     # Blink at meaningful pauses or a low-energy part of the speech.
-    target, i = 1.56, 0
+    # Derive intervals from this recording instead of cycling four fixed gaps.
+    blink_rng = np.random.default_rng(int(1000 * np.sum(stress[::7])) % 2**32)
+    target = blink_rng.uniform(1.33, 1.84)
     pauses = [start-.16 for start in speech.cuts[1:] if start < speech.duration-.1]
     while target < speech.duration-.22:
         nearby = [p for p in pauses if abs(p-target) < .40]
@@ -162,8 +165,7 @@ def performance(speech, fps, tone="friendly"):
         dt = time-center
         duration = 1.18 if nearby else .93
         blink += np.exp(-(dt / (duration*np.where(dt < 0, .054, .094)))**2)
-        target = center + (3.23, 2.56, 3.87, 3.05)[i % 4]/amount**.32
-        i += 1
+        target = center + blink_rng.uniform(2.45, 4.24)/amount**.32
     return map(Expression, nod.clip(-.65, 1.15), blink.clip(0, 1), brow.clip(0, 1),
                smile.clip(0, 1), breath.clip(0, 1), attention.clip(0,1),
                incline.clip(-1,1), intake.clip(0,1), refocus.clip(-1,1),
@@ -199,7 +201,7 @@ def action_for(shot, start, end, captions, tone):
     lift = (.49 if shot.interaction else .64)*speed
     lower = .62*speed
     cues = {"ear": ("đeo", "chỉnh", "tai"), "collar": ("cổ", "chạm", "vải"),
-            "neckline": ("cổ", "áo"), "point": ("đây", "xem", "nhìn", "mép", "viền", "phần", "chi tiết", "quai", "thân")}
+            "neckline": ("cổ", "áo"), "point": ("đây", "xem", "nhìn", "mép", "viền", "phần", "tiết", "quai", "thân", "nắp", "đệm", "nút")}
     words = cues.get(shot.interaction, ("nhìn", "thử", "xoay", "đệm", "thích"))
     preferred = start + min(1.35, length*.39)
     landmarks = []
@@ -253,7 +255,10 @@ def drive(program, seconds, phase, index, pose, expression, arm, gesture, action
     shift = (2.15*expression.refocus-10.*expression.yaw)*(1.-glance)
     program["gaze"] = (toward*focus*(4.9*glance-1.75*look)+direction*fixation+shift,
                        downward*focus*(3.9*glance-.85*look)-.63*expression.brow-.64*expression.attention)
-    travel = .75*ease(phase)+.25*phase
+    # A product insert is already moving as it comes on screen. Keep
+    # velocity through the cut so the first and last frames do not linger.
+    blend = .25 if gesture == 0 else .75
+    travel = blend*ease(phase)+(1.-blend)*phase
     pan = direction*(1.-2.*travel)
     # Smooth saturation keeps the silhouette within the available portrait.
     pitch = expression.pitch-.092*expression.nod-.105*focus*downward*look+.010*settle

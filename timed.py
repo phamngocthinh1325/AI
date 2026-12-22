@@ -10,6 +10,7 @@ import numpy as np
 
 from speech import Speech, narrate, envelope, caption_cues
 import cinema
+from runtime_support import retry_io
 
 LIMIT = 120
 AUDIO_BYTES = 64*1024**2
@@ -116,7 +117,7 @@ def recording(timeline,folder):
             except (ValueError,OverflowError):
                 pass
     finally:
-        source.unlink(missing_ok=True)
+        retry_io(lambda: source.unlink(missing_ok=True))
     if len(audio)>(LIMIT+.035)*48000:
         raise ValueError("Bản thu dài quá 120 giây.")
     end=round(timeline.cues[-1][1]*48000)
@@ -173,6 +174,8 @@ def warp(reference,actual,rate):
     # Compress long cues before DTW to bound CPU and memory.
     step=max(1,ceil(max(m,n)/440))
     x,y=x[::step],y[::step]
+    if min(len(x),len(y)) < 2:
+        return np.linspace(0,m-1,n)
     r,c=len(y),len(x)
     delta=(np.sum(y*y,axis=1)[:,None]+np.sum(x*x,axis=1)-2*y@x.T)/x.shape[1]
     cost=np.full((r+1,c+1),np.inf)
@@ -316,6 +319,7 @@ def speech_from_timeline(timeline,tone,delivery,folder,notices,update=lambda *a:
     active=(levels>threshold)&gate
     gain=np.clip(cinema.smooth(active.astype(float),1.75)*1.6,0,1)*gate
     lips*=gain[:,None]
+    lips[~gate] = 0.
     for side in (lips,lips[::-1]):
         for i in range(1,len(side)):
             side[i,0]=min(side[i,0],side[i-1,0]+.07)

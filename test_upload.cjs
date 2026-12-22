@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { setImmediate: tick } = require("node:timers/promises");
 
-function studio(search = "") {
+function studio(search = "", simulate) {
   const nodes = {};
   class Control {
     value = "";
@@ -16,8 +16,8 @@ function studio(search = "") {
     classList = { add() {}, remove() {}, toggle() {} };
     querySelector() { return this; }
     setAttribute() {}
-    replaceChildren() {}
-    append() {}
+    replaceChildren() { this.children = []; }
+    append(...children) { this.children = [...(this.children || []),...children]; }
     addEventListener() {}
     load() {}
     pause() { this.paused = true; }
@@ -42,14 +42,16 @@ function studio(search = "") {
   const fetch = async (path, opts) => {
     if (path === "/api/create") {
       posts.push(opts);
+      if (simulate) return simulate(path,opts,posts.length,id);
       return Response.json({id}, {status:202});
     }
     assert.equal(path, "/api/job/" + id);
+    if (simulate) return simulate(path,opts,posts.length,id);
     return Response.json({state:"done", title:"Áo", script:"Linh thử áo.", id});
   };
   vm.runInNewContext(fs.readFileSync("static/app.js", "utf8"), {
     document, window, location: { pathname:"/", hash:"", search }, innerWidth:1280,
-    Audio:Control, Image:Control, FormData, URL, fetch, setTimeout
+    Audio:Control, Image:Control, FormData, URL, fetch, setTimeout, clearTimeout, AbortController, crypto:require("node:crypto")
   });
   return {nodes,posts,id};
 }
@@ -197,4 +199,97 @@ test("multiple real product angles, SRT and recording use the demo director",asy
   assert.equal(data.get("voice").name,"clip.mp4");
   assert.equal(data.get("srt").name,"clip.srt");
   assert.equal(data.get("music"),"0");
+});
+
+test("lost response retries the same upload and double submit does not duplicate", async ()=>{
+  const {nodes,posts}=studio("",(path,opts,n,id)=>{
+    if (path==="/api/create" && n===1) throw TypeError("Failed to fetch");
+    return Response.json({id,state:"done",title:"Túi",script:"Xem túi nhé."});
+  });
+  nodes.name.value="Túi";
+  nodes.files.onchange({target:{files:[new File(["a"],"a.png")]}});
+  nodes.form.onsubmit({preventDefault(){}});
+  assert.equal(posts.length,1);
+  await new Promise(resolve=>setTimeout(resolve,750));
+  assert.equal(posts.length,2);
+  assert.ok(posts[0].headers["Idempotency-Key"]);
+  assert.equal(posts[0].headers["Idempotency-Key"],posts[1].headers["Idempotency-Key"]);
+  assert.match(nodes.uploadState.textContent,/Đã tạo/);
+});
+test("server error preserves fields for retry and an intentional rerender gets a fresh key",async()=>{
+  const {nodes,posts}=studio("",(path,opts,n,id)=>n===1 ?
+    new Response("Failed",{status:500}) : Response.json({state:"done",id,title:"Ví",script:"Đây là ví."}));
+  nodes.name.value="Ví";
+  nodes.notes.value="Hai ngăn";
+  nodes.files.onchange({target:{files:[new File(["a"],"ví.png")]}});
+  await tick();
+  assert.match(nodes.error.textContent,/500/);
+  assert.equal(posts.length,1);
+  assert.equal(nodes.retry.hidden,false);
+  await nodes.retry.onclick();
+  assert.equal(posts[1].body.get("name"),"Ví");
+  assert.equal(posts[1].body.get("notes"),"Hai ngăn");
+  assert.equal(posts[1].body.get("images").name,"ví.png");
+  assert.equal(nodes.retry.hidden,true);
+  nodes.form.onsubmit({preventDefault(){}});
+  await tick();
+  assert.notEqual(posts[1].headers["Idempotency-Key"],posts[2].headers["Idempotency-Key"]);
+});
+test("failed poll resumes the same job without a second upload",async()=>{
+  let polls=0;
+  const {nodes,posts,id}=studio("",(path,opts,n,id)=>{
+    if(path!=="/api/create" && polls++===0) return Response.json({error:"Máy bận"},{status:500});
+    return Response.json({id,state:"done",title:"Túi",script:"Xem túi."});
+  });
+  nodes.files.onchange({target:{files:[new File(["a"],"a.jpg")]}});
+  await tick();
+  assert.equal(nodes.retry.textContent,"Xem tiếp tiến độ");
+  await nodes.retry.onclick();
+  assert.equal(posts.length,1);
+  assert.equal(nodes.download.href,"/media/"+id+".mp4");
+});
+test("invalid inputs and removing a single view keep the description",async()=>{
+  const {nodes,posts}=studio();
+  nodes.auto.checked=false;
+  nodes.notes.value="Hai ngăn";
+  for(const file of [new File([],"a.jpg"),new File(["x"],"a.svg"),new File([new Uint8Array(10485761)],"a.png")]){
+    nodes.files.onchange({target:{files:[file]}});
+    assert.ok(nodes.error.textContent);
+  }
+  nodes.files.onchange({target:{files:[new File(["x"],"a.jpg"),new File(["b"],"b.png")]}});
+  nodes.thumbs.children[0].children[1].onclick();
+  nodes.form.onsubmit({preventDefault(){}});
+  await tick();
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].body.get("notes"),"Hai ngăn");
+  assert.deepEqual(posts[0].body.getAll("images").map(f=>f.name),["b.png"]);
+});
+
+test("a 400 shows the server text and edited fields create a new submission", async()=>{
+  const {nodes,posts}=studio("",(path,opts,n,id)=>n===1 ?
+    Response.json({error:"Ảnh 1 không hợp lệ"},{status:400}) : Response.json({id,state:"done",title:"Ví",script:"Ví."}));
+  nodes.files.onchange({target:{files:[new File(["x"],"test.jpg")]}});
+  await tick();
+  assert.match(nodes.error.textContent,/Ảnh 1/);
+  nodes.notes.value="Nội dung mới";
+  await nodes.retry.onclick();
+  assert.notEqual(posts[0].headers["Idempotency-Key"],posts[1].headers["Idempotency-Key"]);
+  assert.equal(posts[1].body.get("notes"),nodes.notes.value);
+});
+
+test("price and duration apply only to generated copy",async()=>{
+  const {nodes,posts}=studio();
+  nodes.price.value="1290000";
+  nodes.targetSeconds.value="15";
+  nodes.files.onchange({target:{files:[new File(["a"],"item.png")]}});
+  await tick();
+  assert.equal(posts[0].body.get("price"),"1290000");
+  assert.equal(posts[0].body.get("target_seconds"),"15");
+  nodes.script.value="Lời riêng.";
+  nodes.script.oninput();
+  assert.equal(nodes.price.disabled,true);
+  nodes.form.onsubmit({preventDefault(){}});
+  await tick();
+  assert.equal(posts[1].body.get("price"),null);
+  assert.equal(posts[1].body.get("target_seconds"),null);
 });

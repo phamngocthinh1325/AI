@@ -14,6 +14,8 @@ def features(signal):
 
 @lru_cache(maxsize=1)
 def weights():
+    if not MODEL.is_file():
+        raise RuntimeError("Thiếu assets/coupling.npz. Hãy khôi phục mô hình chuyển động từ dự án.")
     with np.load(MODEL,allow_pickle=False) as z:
         matrix=z["matrix"]
         if matrix.shape!=(len(OFFSETS)*5,6) or not np.isfinite(matrix).all():

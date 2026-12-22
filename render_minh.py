@@ -1,6 +1,5 @@
 """Regenerate three text-free vertical studies locally with Python and FFmpeg."""
 from uuid import uuid4
-from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 import wave

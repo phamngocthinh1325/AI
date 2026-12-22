@@ -2,11 +2,13 @@
 
 from bisect import bisect_right
 from math import ceil
-import os
 from pathlib import Path
 import shutil
 import subprocess
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from checkpoints import read, write
+from resources import budget, gpu
+from segments import chunks, summarize
 from uuid import uuid4
 
 import numpy as np
@@ -14,6 +16,7 @@ from PIL import Image
 
 from subtitles import write_captions
 from quality import PROFILES, preflight, verify
+from runtime_support import encoder_guard, retry_io
 
 from motion import action_for, performance, ease
 from presentation import DETAIL_WIDTH
@@ -87,13 +90,30 @@ def shot_plan(shots, speech, sample):
     return shots,[*cuts,duration]
 
 
-def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, plan=None):
+def motion_tracks(shots,speech,tone):
+    expressions=list(performance(speech,FPS,tone))
+    follow=None
+    if any(s.gesture in (12,13,14,15) for s in shots):
+        follow=Follow(presenter.Performance(speech),expressions,FPS)
+    return expressions,follow
+
+
+def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, plan=None, start_frame=0, saved_motion=None, measures=None, lip_frames=None, journal=None):
     shots,cuts = plan or shot_plan(shots,speech,sample)
     try:
         cam = Camera(size)
     except Exception as exc:
         raise RuntimeError("Không thể khởi tạo OpenGL 3.3. Kiểm tra trình điều khiển đồ họa.") from exc
     try:
+        if journal:
+            renderer=cam.ctx.info.get("GL_RENDERER","")
+            if journal.meta.get("renderer",renderer)!=renderer and start_frame:
+                raise RuntimeError("GPU dựng đã thay đổi. Hãy chọn lại thiết bị ban đầu để tránh lệch hình.")
+            journal.meta["renderer"]=renderer
+            if "nvidia" in renderer.lower():
+                snapshot=gpu()
+                if snapshot:
+                    budget(snapshot,vram=480 if size[0]==1080 else 280)
         previous = -1
         studio = None
         continuous = None
@@ -101,12 +121,20 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
         # a PIL image, flipping it and allocating fresh RGB bytes on every frame.
         pixels = bytearray(size[0]*size[1]*4)
         outgoing = None
-        expressions=list(performance(speech,FPS,tone))
-        if any(s.gesture in (12,13,14,15) for s in shots):
-            cam.follow=Follow(presenter.Performance(speech),expressions,FPS)
-        for i, expression in enumerate(expressions):
+        expressions,cam.follow = saved_motion or motion_tracks(shots,speech,tone)
+        # Only a cut can depend on the previous framebuffer. Warm up that
+        # single source frame if the boundary falls inside a 3-frame dissolve.
+        first_needed=start_frame
+        for cut in cuts[1:-1]:
+            n=ceil(cut*FPS)
+            if n<=start_frame<n+3:
+                first_needed=max(0,n-1)
+        pickup=None
+        for i in range(first_needed,len(expressions)):
+            expression=expressions[i]
             t = i / FPS
             shot = bisect_right(cuts, t)-1
+            lips=tuple(lip_frames[i]) if lip_frames is not None else speech.pose(t)
             if shot != previous:
                 if previous>=0 and min(cuts[shot+1]-cuts[shot],cuts[shot]-cuts[shot-1])>.6:
                     # A brief dissolve uses only frames within the original
@@ -115,7 +143,7 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                         outgoing = Image.frombytes("RGBA",size,bytes(pixels))
                         first = i
                 update(30+round(61*t/speech.duration), f"Dựng cảnh {shot+1}/{len(shots)}")
-                action = action_for(shots[shot], cuts[shot], cuts[shot+1], speech.captions, tone)
+                action = action_for(shots[shot], cuts[shot], cuts[shot+1], speech.words or speech.captions, tone)
                 if shots[shot].gesture==13 and shots[shot].interaction=="ear":
                     # Leave enough time at either side for wrist travel.
                     from motion import Action
@@ -127,6 +155,9 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                     hit=max(start+.86*speed,min(event,end-1.57*speed))
                     action=Action(hit,min(end-.80*speed,hit+1.15),.71*speed,.72*speed)
                 cam.load(shots[shot], action)
+                if shots[shot].pickup:
+                    from pickup import Pickup
+                    pickup=Pickup(cam,shots[shot])
                 if shots[shot].portrait=="minh":
                     studio = studio or everyday.TableStage(cam)
                     reach = everyday.Reach.for_speech(speech.words,cuts[shot],cuts[shot+1])
@@ -150,15 +181,21 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                 k = ease(1.-(cuts[shot+1]-t)/.52)
                 cam.zoom_target = (k,2.1-(2.1-next_depth)/ratio,
                                    (360-x)*ratio*lens/360, (161+(y-640)*ratio)*lens/640)
-            if shots[shot].gesture==12:
-                continuous.draw(t,speech.pose(t),expression)
+            if shots[shot].pickup:
+                observation=pickup.draw(f)
+                if measures is not None and i>=start_frame:
+                    measures.append(observation)
+            elif shots[shot].gesture==12:
+                continuous.draw(t,lips,expression)
             elif shots[shot].portrait=="minh":
                 take = "photo" if shot==0 and cuts[1]>=1.45 else "return"
-                studio.draw(take,t-cuts[shot],speech.pose(t),expression,reach,
+                studio.draw(take,t-cuts[shot],lips,expression,reach,
                             shots[shot].contact,clock=t)
             else:
-                cam.draw(f, shot, t, speech.pose(t), expression, 1/FPS)
+                cam.draw(f, shot, t, lips, expression, 1/FPS)
             cam.fbo.read_into(pixels, components=4, alignment=4)
+            if i<start_frame:
+                continue
             if outgoing is not None and i-first<3:
                 incoming = Image.frombuffer("RGBA",size,pixels,"raw","RGBA",0,1)
                 yield Image.blend(outgoing,incoming,(.14,.70,.97)[i-first]).tobytes()
@@ -178,14 +215,14 @@ def work_files(parent):
         yield folder
     finally:
         for name in ("voice.wav", "movie.mp4", "ffmpeg.log", "motion.mp4", "captions.ass", "poster.jpg"):
-            (folder / name).unlink(missing_ok=True)
-        folder.rmdir()
+            retry_io(lambda: (folder / name).unlink(missing_ok=True))
+        retry_io(folder.rmdir)
 
 
 def render(images, title, lines, dest, tone="friendly", captions=True, music=True,
            update=lambda *args: None, *, group="other", sample=None, delivery="natural",
            presentation="auto", report=None, quality="standard", highlight=True,
-           faithful=True, audit=None, timeline=None):
+           faithful=True, audit=None, timeline=None, journal=None):
     if quality not in PROFILES:
         raise ValueError("Cấu hình xuất video không hợp lệ.")
     size,mbps = PROFILES[quality]
@@ -205,17 +242,26 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
     if male:
         captions = False
         sample = None
-    with work_files(dest.parent) as folder:
+    with (nullcontext(journal.root) if journal else work_files(dest.parent)) as folder:
         notices=[]
-        if timeline is None:
+        if journal and journal.has("audio"):
+            speech,notices=journal.speech()
+        elif timeline is None:
             update(14, "Tổng hợp giọng nam tiếng Việt" if male else "Tổng hợp giọng nữ tiếng Việt")
             speech = narrate(lines,tone,delivery,speaker=everyday.speaker() if male else None)
         else:
             update(14,"Căn khẩu hình theo tệp SRT")
             speech=timed.speech_from_timeline(timeline,tone,delivery,folder,notices,update)
+        if journal and not journal.has("audio"):
+            journal.audio(speech,notices)
         wav, mp4 = folder / "voice.wav", folder / "movie.mp4"
         update(27, "Đặt sản phẩm vào cảnh")
-        if demo:
+        cached=journal and journal.has("character")
+        angles,masked=[],False
+        if cached:
+            plan,mode,angles,notices,masked=journal.plan()
+            shots=plan[0]
+        elif demo:
             mode="demo"
             plan,angles,notes=filming.arrange(images,group,title,speech,size)
             shots=plan[0]
@@ -237,8 +283,11 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             mode = modes[0]
         if report:
             report(mode)
-        if not demo:
-            plan = shot_plan(shots,speech,sample)
+        if not cached:
+            if not demo:
+                plan = shot_plan(shots,speech,sample)
+            if journal:
+                journal.characters(plan,mode,angles,notices,masked)
         results = preflight(speech,lines,*plan,images,mode,sample)
         results["warnings"].extend(notices)
         if demo:
@@ -256,23 +305,37 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                 results["warnings"].append("Đã tách nền khi đặt trên bàn. Kiểm tra viền sản phẩm và tỷ lệ minh họa.")
             if plan[1][1]<1.45:
                 results["warnings"].append("Lời đọc quá ngắn để thực hiện trọn động tác chỉ tay.")
-        frames = local_frames(shots, sample, speech, update, tone,size=size,plan=plan)
+        total=ceil(speech.duration*FPS)
+        motion=journal.motion(lambda:motion_tracks(shots,speech,tone)) if journal else None
+        lips=journal.lips(speech,total) if journal else None
+        measures=[]
+        start=journal.meta.get("reused",0) if journal else 0
+        frames = local_frames(shots, sample, speech, update, tone,size=size,plan=plan,
+                              start_frame=start,saved_motion=motion,measures=measures,lip_frames=lips,journal=journal)
         inputs = ["-f","rawvideo","-pix_fmt","rgba","-s",f"{size[0]}x{size[1]}","-r",str(FPS),"-i","pipe:0"]
         view = "vflip"
+        if journal:
+            inputs=chunks(journal,frames,size,total,update,measures,results)
+            view="settb=1/30,setpts=N,vflip"
         credit = "Voice: Piper vi_VN-vais1000-medium / VAIS-1000 (CC BY 4.0). https://creativecommons.org/licenses/by/4.0/"
         if male:
             credit = everyday.CREDIT
         if timeline and timeline.audio:
             credit = "Original uploaded audio / Linh Studio"
-        total = ceil(speech.duration * FPS)
-        speech.save(wav, music)
+        if not journal or not journal.has("encode"):
+            speech.save(wav, music)
         filters = [view,"scale=in_range=full:out_range=tv:out_color_matrix=bt709","format=yuv420p"]
         if captions:
             cues = list(timed.display_cues(speech)) if timeline else speech.captions
             write_captions(folder/"captions.ass",cues,plan[1][1] if mode=="floor" else 0.,words=speech.words,highlight=highlight)
             filters.append("ass=captions.ass")
         buffer = f"{mbps*2}M" if quality=="standard" and speech.duration>=5 else f"{mbps*600}k"
-        cmd = [ffmpeg, "-v", "error", "-nostdin", *inputs, "-i", wav.name,
+        # A child encoder may outlive the worker. Never let two runs write
+        # the same MP4 or thumbnail, even across a hard interpreter exit.
+        attempt = uuid4().hex if journal else ""
+        output_video = folder / (attempt + "movie.mp4")
+        output_cover = folder / (attempt + "poster.jpg")
+        cmd = [ffmpeg, "-y", "-v", "error", "-nostdin", *inputs, "-i", wav.name,
                "-map", "0:v:0", "-map", "1:a:0", "-vf", ",".join(filters),
                "-fps_mode", "passthrough",
                "-c:v", "libx264", "-threads", "4", "-preset","veryfast",
@@ -280,16 +343,42 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                "-bufsize",buffer,"-x264-params","nal-hrd=cbr:vbv-init=0.97:force-cfr=1",
                "-g","60","-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709",
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar","48000","-b:a","192k", "-movflags", "+faststart",
-               "-metadata", f"comment={credit}", mp4.name,
-               "-map", "0:v:0", "-vf", view, "-frames:v", "1", "-q:v", "2", "poster.jpg"]
+               "-metadata", f"comment={credit}", output_video.name,
+               "-map", "0:v:0", "-vf", view, "-frames:v", "1", "-q:v", "2", output_cover.name]
+        if journal:
+            if not journal.has("encode"):
+                update(93,"Mã hóa các đoạn đã xác minh")
+                proc=subprocess.run(cmd,cwd=folder,timeout=max(120,total*.42),capture_output=True,
+                                    creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                if proc.returncode:
+                    raise RuntimeError("Lỗi mã hóa FFmpeg. "+proc.stderr[:320].decode(errors="replace"))
+                verify(output_video,total,FPS,size,mbps,results,speech,plan[0])
+                with Image.open(output_cover) as cover:
+                    cover.verify()
+                retry_io(lambda:output_video.replace(mp4))
+                retry_io(lambda:output_cover.replace(folder/"poster.jpg"))
+                write(folder/"verified.json",results)
+                journal.commit("encode",["movie.mp4","poster.jpg","verified.json"],98)
+            else:
+                results=read(folder/"verified.json")
+            if audit:
+                audit(results)
+            update(98,"Lưu video và phụ đề")
+            from checkpoints import atomic
+            atomic(dest.with_suffix(".srt"),lambda f:f.write(speech.srt().encode("utf-8")))
+            for item,suffix in ((folder/"poster.jpg",".jpg"),(mp4,".mp4")):
+                with item.open("rb") as source:
+                    atomic(dest.with_suffix(suffix),lambda f:shutil.copyfileobj(source,f))
+            return round(speech.duration,2)
         try:
             with (folder / "ffmpeg.log").open("w+b") as log:
                 with subprocess.Popen(cmd, cwd=folder, stdin=subprocess.PIPE,
                                       stdout=subprocess.DEVNULL, stderr=log,
-                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc:
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc, encoder_guard(proc) as heartbeat:
                     try:
                         for i, pixels in enumerate(frames):
                             proc.stdin.write(pixels)
+                            heartbeat()
                             if i % 6 == 0:
                                 update(30 + round(61*i/total), "Dựng chuyển động và lời thoại")
                         proc.stdin.close()
@@ -304,11 +393,13 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
         finally:
             frames.close()
         update(93,"Kiểm tra hình ảnh, phụ đề và âm thanh")
+        if measures:
+            results["pickup"]=summarize(measures)
         verify(mp4,total,FPS,size,mbps,results,speech,plan[0])
         if audit:
             audit(results)
-        (folder / "poster.jpg").replace(dest.with_suffix(".jpg"))
+        retry_io(lambda: (folder / "poster.jpg").replace(dest.with_suffix(".jpg")))
         update(98, "Lưu video và phụ đề")
-        dest.with_suffix(".srt").write_text(speech.srt(), encoding="utf-8")
-        mp4.replace(dest)
+        retry_io(lambda: dest.with_suffix(".srt").write_text(speech.srt(), encoding="utf-8"))
+        retry_io(lambda: mp4.replace(dest))
     return round(speech.duration, 2)

@@ -2,7 +2,6 @@
 
 from io import BytesIO
 import json
-from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -110,7 +109,6 @@ class Tests(unittest.TestCase):
     def test_timed_voice_and_gaps(self):
         from timed import speech_from_timeline,Timeline,display_cues
         from movie import work_files
-        from quality import preflight
         import presenter
         tmp=ROOT/"tmp"
         tmp.mkdir(exist_ok=True)
@@ -141,7 +139,6 @@ class Tests(unittest.TestCase):
     def test_continuous_take(self):
         from presenter import prepare,Presenter
         from motion import Expression
-        from quality import preflight
         speech=narrate(["Nhìn vào đây nhé.","Mình thích phần đệm này.","Bạn chọn màu nào?"])
         im=Image.new("RGB",(640,720),(26,155,93))
         im.info["product_alpha"]=Image.new("L",im.size,255)
@@ -592,6 +589,7 @@ class Tests(unittest.TestCase):
             with (ROOT / "static/headphones.png").open("rb") as stream:
                 result = self.client.post("/api/create", headers=self.headers,
                                           data={"images": (stream, "ảnh sản phẩm.png"), "presentation": "photo"})
+            result.request.environ["wsgi.input"].close()
             self.assertEqual(result.status_code, 202)
             ai.capacity.release()
             key = result.get_json()["id"]

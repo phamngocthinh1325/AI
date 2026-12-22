@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-from motion import Shot, ease, drive, Expression, Action
+from motion import Shot, ease, drive, Action
 from presentation import grounded, original, isolate
 
 BASE = Path(__file__).resolve().parent
@@ -138,6 +138,8 @@ HAND = """
 #version 330
 in vec2 uv;
 uniform bool grasp;
+uniform vec4 aperture;
+uniform bool holdingItem;
 uniform vec2 anchor;
 uniform vec4 jointPose;
 uniform vec3 motion;
@@ -171,7 +173,20 @@ void main(){
         v.xy=mix(v.xy,knuckle+rot(-.29*(1.-curl)+.103*curl)*(v.xy-knuckle),fingers);
         vec2 hinge=vec2(1099.,822.);
         v.xy=mix(v.xy,hinge+rot(-.27*(1.-curl)+.126*curl)*(v.xy-hinge),tip);
+        // Residual opening for index, middle, ring and little finger.
+        float indexMix=smoothstep(1090.,1175.,x);
+        float outerMix=smoothstep(985.,1090.,x);
+        float opening=mix(mix(aperture.w,aperture.z,outerMix),
+                          mix(aperture.y,aperture.x,indexMix),smoothstep(1010.,1110.,x));
+        v.y-=38.*opening*fingers;
+        v.x+=15.*opening*tip;
+        v.y+=20.*aperture.x*joint;
         v.z=123.*thumb-82.*fingers+24.*palm;
+        if(holdingItem) {
+            // The four fingertips wrap behind the far face. Only the opposing
+            // thumb can move over the near face, even during wrist rotation.
+            v.z=mix(-96.,119.,smoothstep(922.,1012.,y));
+        }
         digit=thumb+fingers;
     }else{
         centre=vec2(1188.,526.);
@@ -344,13 +359,15 @@ class TableStage:
             self.post[key] = slot
         self.screen = ctx.vertex_array(self.post,[])
 
-    def draw_hand(self,grasp,anchor,s,offset,rotation,pressure):
+    def draw_hand(self,grasp,anchor,s,offset,rotation,pressure,aperture=(0.,)*4):
         import moderngl as gl
         self.buffer.use()
         self.buffer.clear(0.,0.,0.,0.)
         self.ctx.enable_only(gl.DEPTH_TEST)
         self.skin.use(9)
         self.hand["grasp"] = grasp
+        self.hand["aperture"] = aperture
+        self.hand["holdingItem"] = getattr(self,"holding_item",False)
         self.hand["anchor"] = anchor
         self.hand["scale"] = s
         self.hand["motion"] = (*offset,0.)

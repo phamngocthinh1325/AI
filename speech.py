@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from functools import lru_cache
 from math import ceil
-import re
 import sys
 import wave
 
@@ -11,6 +10,7 @@ import numpy as np
 
 from prepare_models import ROOT, MODELS
 from cinema import articulation, align
+from vietnamese import pronunciation
 
 sys.path.insert(0, str(ROOT / ".deps"))
 from piper_tts import PiperVoice, SynthesisConfig
@@ -83,6 +83,14 @@ def caption_cues(line, start, stop, boundaries):
             j -= 1
         while j>i+1 and (len(" ".join(words[i:j]))>30 or times[j]-times[i]>2.05):
             j -= 1
+        # Balance the last two groups. Avoid flashing a one- or two-word
+        # tail for a fraction of a second when both groups have room.
+        if j < len(words) and times[-1]-times[j] < .62:
+            candidates = [k for k in range(i+2, j+1)
+                          if len(words)-k <= 6 and len(" ".join(words[k:])) <= 30
+                          and times[-1]-times[k] <= 2.05]
+            if candidates:
+                j = min(candidates, key=lambda k: abs(2*times[k]-times[i]-times[-1]))
         for k in range(i+3, j):
             if words[k-1].endswith((",", "?", "!", ".")) and len(words)-k>=2:
                 j = k
@@ -102,11 +110,13 @@ def mix_audio(samples, rate, music):
     active = rms[rms>.002]
     if not len(active) or not np.isfinite(samples).all():
         raise ValueError("Không tìm thấy tiếng nói rõ trong bản thu.")
-    voice_gain = np.clip(.119/np.sqrt(np.mean(active**2)),.6,3.)
+    # Keep a few loud transients from pushing the entire narration down.
+    level = np.minimum(active, np.percentile(active, 97))
+    voice_gain = np.clip(.119/np.sqrt(np.mean(level**2)),.6,3.)
     voice_track = samples*voice_gain
     audio = voice_track.copy()
     if music:
-        level = np.clip(rms/.016,0,1)
+        level = np.clip(rms*voice_gain/.016,0,1)
         window = np.hanning(39)
         duck = np.convolve(np.pad(level,(13,25),mode="edge"),window/window.sum(),"valid")
         gain = np.interp(np.arange(len(audio))*100/rate,np.arange(len(duck)),1.35-.72*duck)
@@ -127,10 +137,15 @@ def narrate(lines, tone="friendly", delivery="natural", *, speaker=None, phone_e
         start = cursor / rate
         cuts.append(start)
         boundaries = []
-        spoken = re.sub(r"[\[\]{}<>]", " ", line)
+        phrases = pronunciation(line)
+        spoken = " ".join(phrases)
+        if not spoken or len(spoken) > 1400:
+            raise ValueError("Lời đọc trống hoặc quá dài sau khi đọc số. Hãy chia ngắn câu.")
         pace = .94 if not index and len(line.split())<=7 else (1.045 if line.endswith("?") else 1.)
-        if len(line)>70:
-            pace *= .965
+        if len(spoken)>70:
+            pace *= .975
+        if any(c.isdigit() for c in line):
+            pace *= 1.035
         config = SynthesisConfig(length_scale=scale*pace, noise_scale=.45, noise_w_scale=.245)
         for chunk in speaker.synthesize(spoken, syn_config=config, include_alignments=True):
             raw = chunk.audio_float_array
@@ -159,10 +174,18 @@ def narrate(lines, tone="friendly", delivery="natural", *, speaker=None, phone_e
         if cursor/rate <= start:
             raise ValueError("Linh chưa đọc được câu này. Hãy thử viết bằng tiếng Việt.")
         stop = cursor/rate
-        times = word_times(line.split(), start, stop, boundaries)
+        # Use the actual Piper word spans for expanded prices and units.
+        if len(phrases) == len(line.split()) and len(spoken.split()) > len(phrases):
+            detailed = word_times(spoken.split(), start, stop, boundaries)
+            offsets = np.cumsum([0, *(len(p.split()) for p in phrases)])
+            times = detailed[offsets]
+        else:
+            times = word_times(line.split(), start, stop, boundaries)
         timings.extend((float(a),float(b),word) for a,b,word in zip(times,times[1:],line.split()))
         captions.extend(caption_cues(line,start,stop,times[1:-1]))
         pause = .185 if line.endswith("?") else (.142 if line.endswith((".", "!")) else .084)
+        if index + 1 < len(lines) and (len(line.split()) > 12 or any(c.isdigit() for c in line)):
+            pause += .062
         audio.append(np.zeros(round(rate*pause), dtype="f4"))
         cursor += len(audio[-1])
     audio.append(np.zeros(round(rate*.135),dtype="f4"))

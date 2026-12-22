@@ -2,6 +2,10 @@
 
 Ứng dụng Windows ghép ảnh sản phẩm vào cảnh review với hai nhân vật ảo, Linh và Minh. Video dọc mặc định 1080 × 1920, 30 hình/giây khi dựng trên máy, giọng nữ tiếng Việt, có tùy chọn nhạc nền và phụ đề.
 
+[Bản nâng cấp giai đoạn 2, thử cầm sản phẩm, tiếp tục dựng và kết quả huấn luyện](PHASE2.md)
+
+[Báo cáo giai đoạn 1, vị trí sửa lỗi và hướng dẫn xác minh trên Windows](BAO_CAO.md)
+
 ## Dùng ngay trên máy này
 
 Mở **Linh Studio.cmd** hoặc chạy `python ai.py`. Ứng dụng chỉ lắng nghe trên [127.0.0.1:7860](http://127.0.0.1:7860/). Tệp CMD mở lại phiên đang chạy nếu có.
@@ -9,7 +13,9 @@ Mở **Linh Studio.cmd** hoặc chạy `python ai.py`. Ứng dụng chỉ lắng
 1. Kéo vào từ 1 đến 5 ảnh của cùng một sản phẩm. Ảnh đầu tiên dùng để nhận diện màu, tách nền và ghép vào cảnh. Các ảnh sau bổ sung góc nhìn của cùng một món đồ. Chọn ảnh chụp chính diện với nền trơn, sản phẩm nằm trọn trong khung. Với áo, nên trải phẳng hai tay áo dọc thân áo.
 2. Mặc định ứng dụng tự tạo video cục bộ sau khi thêm ảnh. Có thể tắt **Tự tạo khi tải ảnh** để chọn loại sản phẩm, đặt tên, thêm thông tin, chọn giọng và nhập lời đọc riêng. Nếu đã nhập lời riêng, Linh sẽ ưu tiên nội dung đó.
 3. Xem kết quả, nghe lại phát âm, kiểm tra màu, logo, chi tiết và độ khớp trước khi sử dụng. Có thể sửa lời rồi tạo lại.
-4. **Thư viện** mở các video đã tạo. Thư mục `output` chứa MP4, SRT, ảnh bìa JPG và thông tin JSON. Ứng dụng không lưu bản gốc của ảnh tải lên vào thư viện. Ảnh sản phẩm có thể xuất hiện nguyên vẹn trong video. Tắt phụ đề trên hình vẫn giữ tệp SRT riêng.
+4. **Thư viện** mở các video đã tạo. Thư mục `output` chứa MP4, SRT, ảnh bìa JPG và thông tin JSON. Trong khi dựng, `output/.resume/<id>` giữ ảnh đã xử lý, nội dung, bản thu và các đoạn đã xác minh trên máy. Nếu bị gián đoạn, mở lại ứng dụng rồi chọn **Tiếp tục dựng** hoặc **Hủy và xóa mốc**. Sau khi hoàn tất hoặc hủy, ứng dụng dọn dữ liệu tạm của lượt đó. Ảnh sản phẩm có thể xuất hiện nguyên vẹn trong video. Tắt phụ đề trên hình vẫn giữ tệp SRT riêng.
+
+Trong phần tùy chọn, có thể nhập giá bằng số đồng và chọn giới hạn ước tính 15 hoặc 30 giây cho lời tự viết. Lời riêng và SRT ưu tiên giữ nguyên. Bấm × để thay một ảnh mà giữ mô tả. Khi tạm mất kết nối sau khi gửi, bấm **Xem tiếp tiến độ** để theo dõi đúng video. Biến môi trường tùy chọn `LINH_MAX_JOBS` đặt giới hạn 1–3 lượt gồm cả lượt đang dựng, mặc định 3.
 
 ## Linh dùng thử sản phẩm ở nhiều góc quay
 
@@ -144,7 +150,7 @@ Có thể dùng tệp NumPy dạng ma trận gồm sáu cột theo thứ tự s�
 
 ## Cài trên máy Windows khác
 
-Dùng Python 3.13 x64, trình điều khiển OpenGL 3.3, phông Segoe UI và FFmpeg có libx264 và bộ lọc ass (libass) trên PATH. Sao chép mã, thư mục `assets`, `static` và `templates`. Có thể sao chép cả `models` để tránh tải lại khoảng 251 MB mô hình. Thư mục `.deps` chỉ dùng cho máy hiện tại.
+Dùng Python 3.13 x64, trình điều khiển OpenGL 3.3, phông Segoe UI và FFmpeg có libx264, libx264rgb, FFprobe và bộ lọc ass (libass) trên PATH. Sao chép mã, thư mục `assets`, `static` và `templates`. Có thể sao chép cả `models` để tránh tải lại khoảng 251 MB mô hình. Thư mục `.deps` chỉ dùng cho máy hiện tại.
 
 ```powershell
 python -m venv .venv
@@ -155,7 +161,7 @@ python -m venv .venv
 
 Bộ biểu cảm có sẵn trong `assets/expressions.npz`. Khi thay ảnh nhân vật hoặc góc quay, cập nhật mốc khuôn mặt trong `motion.py` rồi dùng `python expressions.py` để dựng lại bộ biểu cảm. Lệnh này cần các mô hình LivePortrait và chỉ phục vụ chuẩn bị tài nguyên.
 
-Để dựng từ dòng lệnh, dùng `python ai.py --render static/cardigan.png --name "Áo khoác len"`. Lệnh này xử lý ảnh như một lượt tải mới. Có thể thêm `--group furniture --presentation floor` cho đồ nội thất. Dùng `--help` để xem các lựa chọn. Chạy `python -m unittest -v test_studio` để kiểm tra chức năng. Bộ kiểm thử kiểm tra việc dựng MP4 khi kết nối mạng đã bị chặn trong tiến trình Python.
+Để dựng từ dòng lệnh, dùng `python ai.py --render static/cardigan.png --name "Áo khoác len"`. Lệnh này xử lý ảnh như một lượt tải mới. Có thể thêm `--group furniture --presentation floor` cho đồ nội thất. Dùng `--help` để xem các lựa chọn. Chạy `python -m unittest -v test_studio test_reliability` để kiểm tra chức năng. Bộ kiểm thử kiểm tra việc dựng MP4 khi kết nối mạng đã bị chặn trong tiến trình Python.
 
 ## Nguồn
 

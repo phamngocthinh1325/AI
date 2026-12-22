@@ -1,5 +1,6 @@
 """Plan angles around the spoken words. Keep all images on the same voice clock."""
 from dataclasses import replace
+from functools import lru_cache
 import math
 import re
 
@@ -174,6 +175,8 @@ def boundaries(speech):
 
 def arrange(images,group,title,speech,size):
     from scenes import predict,presented,on_body
+    from pickup import category, shot_for
+    kind=category(group,title)
     piece=isolate(images[0],predict)
     layout=placement(group,title)
     floor=piece is not None and layout=="floor"
@@ -192,8 +195,11 @@ def arrange(images,group,title,speech,size):
         if group=="headphones":
             worn=project_cans(piece)
             if worn:
-                for kind in ("listen","adjust","portrait"):
-                    picks[kind]=close(worn,kind)
+                for view in ("listen","adjust","portrait"):
+                    if view=="adjust" and pad_track() is None:
+                        warnings.append("Thiếu dữ liệu chuyển động. Bỏ cảnh chạm đệm tai.")
+                        continue
+                    picks[view]=close(worn,view)
                 profile=side_view(piece)
                 if profile:
                     picks["side"]=profile
@@ -205,7 +211,9 @@ def arrange(images,group,title,speech,size):
             picks["portrait"]=first
             usable="clothing"
         if group=="headphones" or layout=="palm":
-            palm=wearer(presented(piece,"palm",""),"palm","")
+            bounds={"phone":(180,310),"watch":(146,264),"case":(211,245),
+                    "beauty":(182,286)}.get(kind,(315,436))
+            palm=wearer(presented(piece,"palm","",palm_bounds=bounds),"palm","")
             picks["palm"]=replace(palm,gesture=14)
             if not usable: usable="palm"
     if not masked:
@@ -220,15 +228,52 @@ def arrange(images,group,title,speech,size):
         warnings.append("Dùng cảnh bàn và cận sản phẩm vì ảnh chưa đủ thông tin để mô phỏng cách dùng.")
     picks.setdefault("detail",original(images[0],True,size))
     cuts=boundaries(speech)
+    slot=-1
+    if kind and masked:
+        try:
+            take=shot_for(piece,kind)
+        except (ValueError,OSError,KeyError):
+            take=None
+        if take is None:
+            warnings.append("Chưa xác định được vùng kẹp an toàn hoặc thiếu mô hình tay. Bỏ cảnh nhấc vật.")
+        elif speech.duration<7.6:
+            warnings.append("Lời đọc ngắn. Bỏ thao tác nhấc và đặt vật để tránh chuyển động quá nhanh.")
+        else:
+            # Reserve enough time for contact, transfer and release without
+            # shifting any cue, including when the source is a recording.
+            length=min(4.78,speech.duration-3.5)
+            triggers=[a for a,b,w in speech.words if w.casefold().strip('.,!?') in
+                      ('cầm','xoay','nâng','quai','gần','tay','thử','mặt')]
+            aim=min(triggers,key=lambda a:abs(a-speech.duration*.41),default=speech.duration*.41)
+            left=np.clip(aim-length*.38,1.7,speech.duration-length-1.7)
+            start=min([a for a in cuts if abs(a-left)<.48 and 1.55<a<speech.duration-length-1.5],
+                      key=lambda a:abs(a-left),default=float(left))
+            marks=sorted(set([*cuts,*[a for a,b,line in speech.captions]]))
+            end=min([a for a in marks if abs(a-start-length)<.39 and
+                     start+3.95<a<speech.duration-1.5],
+                    key=lambda a:abs(a-start-length),default=start+length)
+            prefix=[a for a in cuts if a<start-1.45]
+            suffix=[a for a in cuts if a>end+1.45]
+            # Preserve a legible, unobstructed insert before returning to
+            # the presenter. Prefer a real caption onset to a mid-word cut.
+            if len(suffix)==1 and suffix[0]-end>=3.32:
+                options=[a for a in marks if end+1.45<a<suffix[0]-1.55]
+                if options:
+                    suffix.insert(0,min(options,key=lambda a:abs(a-end-1.87)))
+            slot=len(prefix)
+            cuts=[*prefix,start,end,*suffix]
+            picks["pickup"]=take
+            warnings=[w for w in warnings if not w.startswith(("Dùng cảnh bàn","Sản phẩm được"))]
+            warnings.append("Cận cảnh dùng lưới tay mẫu và góc xoay giới hạn từ ảnh gốc. Kiểm tra ngón tay, tỷ lệ và viền.")
     sequence=[]
     labels=[]
     count=len(cuts)-1
     nphoto=0
     for i,(start,end) in enumerate(zip(cuts,cuts[1:])):
         text=" ".join(w for a,b,w in speech.words if start<=(a+b)/2<end).casefold()
-        fit=bool(re.search("đệm|ôm|chạm|điều chỉnh|cổ áo|kính|cúc|quai",text))
-        hearing=bool(re.search("nghe|âm|đeo|dùng|trải nghiệm|phối|mặc|thử",text))
-        detail=bool(re.search("chi tiết|gần|viền|vòm|màu|thiết kế|chất liệu",text))
+        fit=bool(re.search(r"\b(đệm|ôm|chạm|điều chỉnh|cổ áo|kính|cúc|quai)\b",text))
+        hearing=bool(re.search(r"\b(nghe|âm|đeo|dùng|trải nghiệm|phối|mặc|thử)\b",text))
+        detail=bool(re.search(r"\b(chi tiết|gần|viền|vòm|màu|thiết kế|chất liệu)\b",text))
         preferred=[]
         if i==0:preferred=["listen","palm","table"]
         elif i==count-1 and count>2:preferred=["portrait","listen","palm","table"]
@@ -247,7 +292,8 @@ def arrange(images,group,title,speech,size):
             preferred=["photo"]
         if "adjust" in labels and not fit and preferred[0]=="listen" and "listen" in labels[-2:]:
             preferred=["table","palm"]
-        if i>=2 and all(k in ("listen","adjust","portrait") for k in labels[-2:]):
+        if (i>=2 and preferred[0] not in ("photo","side")
+                and all(k in ("listen","adjust","portrait") for k in labels[-2:])):
             preferred=["detail" if detail else "photo"]
         if nphoto<len(photos) and len(photos)>1 and 0<i<count-1:
             # Keep semantically timed contacts and place alternate photos
@@ -256,6 +302,10 @@ def arrange(images,group,title,speech,size):
             if remaining>=count-1-i or (i%2 and preferred[0] not in ("adjust","side")):
                 preferred=["photo"]
         elif count==2 and i==1 and len(photos)>1:
+            preferred=["photo"]
+        if i==slot:
+            preferred=["pickup"]
+        elif slot>=0 and i==slot+1 and i<count-1:
             preferred=["photo"]
         picks["photo"]=photos[nphoto%len(photos)]
         order=preferred+["table","photo","listen","palm","detail"]
@@ -268,6 +318,33 @@ def arrange(images,group,title,speech,size):
     if nphoto<len(photos)-1:
         warnings.append("Lời thoại ngắn nên chưa dùng hết góc chụp tải lên.")
     return (sequence,cuts),labels,warnings
+
+@lru_cache(maxsize=1)
+def pad_track():
+    # Use the rounded-object reach as a timing prior only. The contact
+    # anchor stays on the measured ear pad in the head's projection.
+    from reach_model import trajectory
+    try:
+        return trajectory("cup")
+    except (OSError,ValueError,KeyError):
+        return None
+
+
+def pad_motion(action,t):
+    from reach_model import POINTS
+    reach=action.hold(t)
+    follow=action.hold(t,-.055)
+    track=pad_track()
+    if track is None:
+        return reach,follow
+    hand=np.interp(reach,POINTS,track[:,0])
+    wrist=np.interp(follow,POINTS,track[:,1])
+    aperture=np.interp(follow,POINTS,track[:,2])
+    # Keep a bounded delay at the wrist, with a soft release. Aperture
+    # must not move the fingertip once the pad has been reached.
+    return (.45*reach+.55*hand,
+            float(np.clip(.5*(follow+wrist)-.1*aperture*follow*(1-follow),0.,1.)))
+
 
 def guide(camera,t,phase,action):
     # Reuse the common body track at cuts. Only the camera and use case
@@ -288,6 +365,9 @@ def guide(camera,t,phase,action):
     pitch,yaw,roll=p["turn"]
     if wearing:
         p["framing"]=camera.lens
+        if camera.arm:
+            lift,wrist=pad_motion(action,t)
+            camera.arm.prog["follow"]=wrist
         contact=lift if camera.arm else 0.
         yaw+=(-.078 if camera.arm else .065)+.029*contact
         roll+=.038*contact

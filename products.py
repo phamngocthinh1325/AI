@@ -184,14 +184,24 @@ TIPS = {
 }
 
 
-def read_image(data):
+def read_image(data, declared_type=None):
     try:
         with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as src:
+            actual = Image.MIME[src.format]
+            if declared_type not in (None, "", "application/octet-stream", actual) and not (
+                    actual == "image/jpeg" and declared_type in ("image/jpg", "image/pjpeg")):
+                raise ValueError("Định dạng ảnh không khớp với nội dung. Hãy xuất lại ảnh JPG, PNG hoặc WebP.")
+            if getattr(src, "is_animated", False):
+                raise ValueError("Hãy chọn ảnh tĩnh thay cho ảnh động.")
             if src.width * src.height > 24_000_000 or min(src.size) < 64:
                 raise ValueError("Ảnh cần có mỗi cạnh từ 64 px và tối đa 24 triệu điểm ảnh.")
+            if src.format == "PNG":
+                with Image.open(BytesIO(data), formats=("PNG",)) as check:
+                    check.verify()
             src.draft("RGB", (2160, 2160))
             im = ImageOps.exif_transpose(src)
             im.thumbnail((2160, 2160), Image.Resampling.LANCZOS)
+            # Keep only pixels and the explicit product matte in the queue.
             if im.has_transparency_data:
                 rgba = im.convert("RGBA")
                 alpha = rgba.getchannel("A")
@@ -202,8 +212,10 @@ def read_image(data):
                 if alpha.getextrema()[0] < 128:
                     im.info["product_alpha"] = alpha
                 return im
-            return im.convert("RGB")
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as exc:
+            rgb = im.convert("RGB")
+            rgb.info.clear()
+            return rgb
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, EOFError, OverflowError) as exc:
         raise ValueError("Ảnh không đọc được. Hãy chọn tệp JPG, PNG hoặc WebP hợp lệ.") from exc
 
 
@@ -285,8 +297,14 @@ def color_name(im):
     delta = np.min(np.linalg.norm(rgb[:, :, None] - bg, axis=3), axis=2)
     y, x = np.ogrid[:96, :96]
     mask = (x - 48) ** 2 + (y - 48) ** 2 < 43 ** 2
-    if np.sum(mask & (delta > 42)) > 650:
+    if "product_alpha" in im.info:
+        mask = np.asarray(im.info["product_alpha"].resize((96, 96))) >= 170
+        if mask.sum() < 100:
+            return ""
+    elif np.sum(mask & (delta > 42)) > 650:
         mask &= delta > 42
+    else:
+        return ""
     h, s, v = hsv[mask].T
     hue = h * 360 / 255
     names = np.select(
@@ -389,12 +407,39 @@ def named_item(name):
                  if re.search(r"\b"+re.escape(key)+r"\b", lowered)), None)
 
 
-def make_review(images, name="", notes="", tone="friendly", script="", group="auto", sample=None):
+def review_lines(opening, intro, details, ending, price, seconds, tone):
+    """Fit whole facts to an estimated spoken budget. Never cut a claim in half."""
+    from vietnamese import pronunciation
+    def duration(line):
+        speed = {"lively": 4.85, "friendly": 4.45, "elegant": 3.95}[tone]
+        return .21 + len(" ".join(pronunciation(line)).split()) / speed
+
+    price_line = f"Giá của mẫu này là {int(price):,} đồng.".replace(",", ".") if price else ""
+    facts = distinct(details)
+    if seconds:
+        reserved = sum(duration(s) for s in (opening, intro, ending, price_line) if s)
+        chosen = []
+        for fact in facts:
+            if reserved + duration(fact) <= seconds:
+                chosen.append(fact)
+                reserved += duration(fact)
+            if len(chosen) == 3:
+                break
+        if facts and not chosen:
+            raise ValueError("Điểm nổi bật quá dài. Hãy chia thành câu ngắn hoặc chọn độ dài tự động.")
+        facts = chosen
+    return distinct([opening, intro, *facts, price_line, ending])
+
+
+def make_review(images, name="", notes="", tone="friendly", script="", group="auto", sample=None,
+                *, price="", seconds=0):
     if sample:
         title, category, lines = EXAMPLES[sample]
-        if notes:
-            lines = distinct([*lines[:2], *sentences(notes),lines[-1]])
-        return name or title, sentences(script) if script else lines, category
+        if script:
+            return name or title, sentences(script), category
+        intro = f"Đây là {name}." if name else lines[1]
+        details = sentences(notes) if notes else lines[2:-1]
+        return name or title, review_lines(lines[0], intro, details, lines[-1], price, seconds, tone), category
     override = named_item(name) if name else None
     ai = None
     if override or (name and group != "auto"):
@@ -412,26 +457,29 @@ def make_review(images, name="", notes="", tone="friendly", script="", group="au
         return title, sentences(script), item.group
     subject = name or item.name
     color = color_name(images[0]) if images and item.group != "other" else ""
-    if color and re.search(r"\b"+re.escape(color)+r"\b",subject.casefold()):
+    if color and re.search(r"\b(màu|đen|trắng|xám|kem|hồng|đỏ|nâu|cam|vàng|xanh|tím)\b",
+                           (subject+" "+notes).casefold()):
         color = ""
     opening = {"friendly": "Bạn để ý gì đầu tiên?", "elegant": "Cùng nhìn gần hơn nhé.",
                "lively": "Nhìn kỹ chỗ này nhé!"}[tone]
     if color:
-        opening = {"friendly": f"Bạn thích tông {color} này không?", "elegant": f"Màu {color} này thế nào nhỉ?",
+        opening = {"friendly": f"Bạn thích màu {color} không?", "elegant": f"Màu {color} này thế nào nhỉ?",
                    "lively": f"Tông {color} này có hợp gu bạn?"}[tone]
     elif item.group in ("top","bottom","outfit","accessory"):
         opening = "Mẫu này phối sao nhỉ?"
-    intro = f"Đây là {subject} mình muốn giới thiệu hôm nay."
+    intro = f"Đây là {subject}. Mình cùng xem kỹ nhé."
     if item.group == "top" and ai is not None and score>=.235 and not name:
         lengths = ai.sleeves @ feat
         if max(lengths)-np.median(lengths)>.012:
             sleeves = ("dài tay","ngắn tay","không tay")[int(lengths.argmax())]
             intro = f"Mình chọn mẫu {subject} {sleeves} này để phối với quần bò."
-    elif item.group in {"shoes","bag","accessory","headphones"}:
-        intro = f"Mình sẽ phối {subject} này với đồ trơn màu."
+    elif item.group == "headphones":
+        intro = f"Đây là {subject}."
+    elif item.group in {"shoes","bag","accessory"}:
+        intro = f"Thử phối {subject} với đồ trơn màu nhé."
     elif item.group in {"decor","kitchen","furniture"}:
-        intro = f"Mình chọn {subject} này để phối cùng những món đồ có sẵn ở nhà."
-    elif item is UNKNOWN and not name:
+        intro = f"Cùng xem {subject} từ góc này nhé."
+    elif item.group == "other" and not name:
         intro = "Đây là góc chụp tổng thể của mẫu này."
     tip = TIPS[item.group][0]
     if item.group in {"headphones","accessory","tech","appliance","kitchen","decor","furniture","other"}:
@@ -444,4 +492,12 @@ def make_review(images, name="", notes="", tone="friendly", script="", group="au
         tip = "Thử nhìn từ góc khác để so sánh các chi tiết nhé."
     ending = QUESTIONS.get(item.group,"Bạn muốn xem kỹ hơn chi tiết nào?")
     details = sentences(notes) if notes else [tip]
-    return title, distinct([opening,intro,*details,ending]),item.group
+    if seconds:
+        if notes and seconds == 30:
+            details.append(tip)
+        practical = TIPS[item.group][1]
+        if item.group == "headphones" and seconds == 15:
+            practical = "Khi đeo thử, bạn nhớ kiểm tra độ ôm của đệm và lực ép của quai nhé."
+        if not practical.endswith("?"):
+            details.append(practical)
+    return title, review_lines(opening, intro, details, ending, price, seconds, tone), item.group

@@ -5,6 +5,21 @@ const intro = new Audio("/static/hello.mp3");
 const sampleButtons = document.querySelectorAll("[data-sample]");
 let files = [], urls = [], sample = "", working = false, current = null;
 let quietPreview = false;
+let pending = null;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+function uploadState(state = "", label = "", retry = false) {
+  const box = $("uploadState");
+  box.hidden = !state;
+  box.setAttribute("data-state", state);
+  box.textContent = label;
+  $("retry").hidden = !retry;
+  $("retry").textContent = pending?.interrupted ? "Tiếp tục dựng" : pending?.id ? "Xem tiếp tiến độ" : "Thử lại";
+}
+function clearPending() {
+  pending = null;
+  uploadState();
+  message();
+}
 const icon = (id, name) => $(id).querySelector("use").setAttribute("href", "#" + name);
 const clock = n => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 const message = (s = "") => {
@@ -118,7 +133,9 @@ function updateTracks() {
     ? "Chọn 1–5 ảnh cùng sản phẩm. Linh sẽ đeo, mặc hoặc cầm khi ảnh phù hợp. Cảnh dùng thử mô phỏng tỷ lệ. Xem lại logo và màu với ảnh gốc."
     : "Dùng một ảnh. Linh giới thiệu sản phẩm trên bàn, máy quay giữ nguyên góc.";
   $("photoLimit").textContent = fixed() ? "JPG, PNG, WebP · Một ảnh, tối đa 10 MB" : "JPG, PNG, WebP · Tối đa 5 ảnh, 10 MB mỗi ảnh";
-  $("script").disabled = $("notes").disabled = live && !!sub;
+  $("script").disabled = live && !!sub;
+  $("price").disabled = $("targetSeconds").disabled = $("notes").disabled =
+    $("script").disabled || !!$("script").value.trim();
   $("clearTrack").hidden = !sub && !audio;
   if (live && audio && beforeVoice === undefined) {
     beforeVoice = $("music").checked;
@@ -132,10 +149,10 @@ function updateTracks() {
     : sub ? "Linh sẽ đọc nội dung SRT và giữ các mốc thời gian. Tắt Phụ đề để chỉ xuất chữ ra tệp riêng."
           : "Chọn SRT để Linh tự đọc theo mốc. Nếu để trống cả hai tệp, Linh dùng lời tự viết hoặc lời bạn nhập.";
 }
-$("srt").onchange = $("voice").onchange = () => { message(); refresh(); };
+$("srt").onchange = $("voice").onchange = () => { clearPending(); refresh(); };
 $("clearTrack").onclick = () => {
   $("voice").value = $("srt").value = "";
-  message();
+  clearPending();
   refresh();
 };
 $("direction").onchange = $("flow").onchange = () => { message(); thumbs(); resetResult(); };
@@ -163,8 +180,10 @@ function refresh() {
   $("highlight").disabled = !$("captions").checked;
   $("format").textContent = "MP4 · " + ($("quality").value==="draft"?"720 × 1280":"1080 × 1920") + " · 30 fps";
 }
+$("script").oninput = updateTracks;
 $("captions").onchange = $("quality").onchange = $("presentation").onchange = refresh;
 function resetResult() {
+  clearPending();
   current = null;
   window.history.replaceState(null, "", location.pathname + (isMinh() ? "?actor=minh" : multi() ? "?mode=demo" : isFlow() ? "?mode=flow" : ""));
   $("result").hidden = true;
@@ -180,11 +199,21 @@ function thumbs() {
   $("chosen").hidden = !urls.length;
   $("drop").hidden = !!urls.length;
   $("thumbs").replaceChildren();
-  for (const url of urls) {
+  for (const [index,url] of urls.entries()) {
     const img = new Image();
     img.src = url;
     img.alt = "Sản phẩm đã chọn";
-    $("thumbs").append(img);
+    const cell = document.createElement("div");
+    cell.classList.add("photo");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.classList.add("remove");
+    remove.textContent = "×";
+    remove.title = "Bỏ ảnh " + (index+1) + ", giữ nội dung";
+    remove.setAttribute("aria-label",remove.title);
+    remove.onclick = () => choose(files.filter((_,i) => i!==index), "", false);
+    cell.append(img, remove);
+    $("thumbs").append(cell);
   }
   if (!fixed() && !sample && files.length < 5) {
     const add = document.createElement("button");
@@ -196,10 +225,11 @@ function thumbs() {
   }
   sampleButtons.forEach(b => b.classList.toggle("active", b.dataset.sample === sample));
 }
-function choose(next, example = "") {
+function choose(next, example = "", autoStart = true) {
   if (working) return;
   if (fixed() && next.length > 1) return message("Quay liền cảnh dùng một ảnh. Hãy chọn lại một ảnh hoặc tắt chế độ này.");
   if (next.length > 5) return message("Mỗi video dùng tối đa 5 ảnh của một sản phẩm.");
+  if (next.some(f => !f.size)) return message("Ảnh trống. Hãy chọn lại tệp.");
   if (next.some(f => (!["image/png","image/webp","image/jpeg"].includes(f.type) && !/\.(png|jpe?g|webp)$/i.test(f.name)) || f.size > 10*1024*1024))
     return message("Chỉ nhận JPG, PNG hoặc WebP tối đa 10 MB mỗi ảnh.");
   message();
@@ -207,14 +237,14 @@ function choose(next, example = "") {
   sample = example;
   thumbs();
   resetResult();
-  if (!isFlow() && (files.length || sample) && $("auto").checked) create();
+  if (autoStart && !isFlow() && (files.length || sample) && $("auto").checked) create();
 }
 $("files").onchange = e => {
   if (e.target.files.length) choose([...files, ...e.target.files]);
   e.target.value = "";
 };
 $("reset").onclick = () => {
-  for (const k of ["name", "notes", "script"]) $(k).value = "";
+  for (const k of ["name", "notes", "script", "price", "targetSeconds"]) $(k).value = "";
   $("group").value = "auto";
   $("presentation").value = "auto";
   choose([]);
@@ -250,13 +280,45 @@ function busy(on) {
     if (innerWidth <= 820) $("progress").scrollIntoView({behavior:"smooth", block:"center"});
   }
 }
-async function api(path, opts) {
-  const response = await fetch("/api/" + path, opts);
-  if (!response.headers.get("content-type")?.includes("application/json"))
-    throw Error("Không nhận được phản hồi hợp lệ từ Linh Studio.");
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Không thể xử lý yêu cầu.");
-  return data;
+// One logical submission can cross several HTTP connections.
+async function api(path, opts = {}) {
+  const posting = opts.method === "POST";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), posting ? 90000 : 12000);
+    try {
+      const response = await fetch("/api/" + path, {...opts, signal:controller.signal});
+      const json = response.headers.get("content-type")?.includes("application/json");
+      const data = json ? await response.json() : null;
+      if (!response.ok || !data) {
+        const fallback = {
+          403:"Hãy mở lại Linh Studio trên máy.",
+          413:"Tệp quá lớn. Mỗi ảnh tối đa 10 MB và bản thu tối đa 64 MB.",
+          429:"Hàng đợi đã đầy. Hãy thử lại sau ít phút.",
+        }[response.status] || "Linh Studio chưa xử lý được yêu cầu. Mã HTTP " + response.status + ".";
+        const error = new Error(data?.error || fallback);
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    } catch (e) {
+      const transient = e.status == null || [408,429,502,503,504].includes(e.status);
+      if (!transient || attempt === 2) {
+        if (e.status) throw e;
+        throw Error(controller.signal.aborted ? "Hết thời gian chờ Linh Studio. Hãy thử lại."
+          : "Mất kết nối hoặc phản hồi không hợp lệ. Kiểm tra Linh Studio đang chạy rồi thử lại.");
+      }
+    } finally { clearTimeout(timer); }
+    if (working) uploadState("retry", "Đang kết nối lại, lần " + (attempt+1) + "/2…");
+    await pause(600 * 2**attempt);
+  }
+}
+function newSubmission(form) {
+  const fields = [...form.entries()];
+  if (pending?.fields && fields.length === pending.fields.length &&
+      fields.every(([k,v],i) => k===pending.fields[i][0] && v===pending.fields[i][1])) return pending;
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,"0")).join("");
+  return {fields, key};
 }
 function show(data) {
   current = data;
@@ -269,9 +331,11 @@ function show(data) {
   $("checks").hidden = !result;
   if (result) {
     const stats = result.width+" × "+result.height+" · "+result.fps+" fps · "+result.mbps+" Mbps · 48 kHz";
-    const labels={listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};
+    const labels={pickup:"Cầm và xoay",listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};
     const angles=(result.angles||[]).map((k,i)=>clock(result.cuts[i])+" "+labels[k]);
-    $("checks").textContent = [stats,angles.join(" · "),...result.warnings].filter(Boolean).join("\n");
+    const contact=result.pickup ? "Cầm sản phẩm · " + result.pickup.held_frames + " khung khi nhấc · phần nhìn thấy tối thiểu " + Math.floor(result.pickup.min_visible*100) + "%" : "";
+    const restored=data.checkpoint?.reused_frames ? "Đã dùng lại "+data.checkpoint.reused_frames+" khung từ lần dựng trước." : "";
+    $("checks").textContent = [stats,angles.join(" · "),contact,restored,...result.warnings].filter(Boolean).join("\n");
   }
   if (data.presentation) {
     $("flow").checked = ["flow","demo"].includes(data.presentation);
@@ -291,17 +355,79 @@ function show(data) {
 $("edit").onclick = () => {
   $("options").open = true;
   $("script").value = current.script;
+  updateTracks();
   $("script").focus();
 };
 async function poll(id) {
-  while (true) {
-    const data = await api("job/" + id);
-    if (data.state === "error") throw Error(data.message);
-    if (data.state === "done") return show(data);
+  const until = Date.now() + 30 * 60 * 1000;
+  while (Date.now() < until) {
+    let data;
+    try { data = await api("job/" + id); }
+    catch (e) {
+      if (e.status === 404) pending = null;
+      throw e;
+    }
+    if (data.state === "paused" || (data.state === "error" && data.recoverable)) {
+      pending = {id, interrupted:true};
+      throw Error(data.message + " Có thể tiếp tục từ mốc gần nhất hoặc tải lại trang để hủy.");
+    }
+    if (data.state === "error") {
+      pending = null;
+      throw Error(data.message || "Chưa dựng được video. Kiểm tra ảnh và lời thoại.");
+    }
+    if (data.state === "done" && data.id === id) {
+      show(data);
+      pending = null;
+      uploadState("success", "Đã tạo video. Bạn có thể xem và tải MP4.");
+      return;
+    }
+    if (!["queued","working"].includes(data.state)) throw Error("Trạng thái dựng video không hợp lệ.");
+    uploadState("accepted", "Đã nhận ảnh. " + data.message);
     progress(data.progress, data.message);
-    await new Promise(resolve => setTimeout(resolve, 550));
+    await pause(data.state === "queued" ? 1600 : 800);
   }
+  throw Error("Video vẫn đang xử lý. Bấm xem tiếp tiến độ để kiểm tra mà không gửi lại ảnh.");
 }
+function failed(e) {
+  $("badge").textContent = "Chưa hoàn tất";
+  uploadState("failed", pending?.id ? "Đã gửi ảnh, đang chờ kết quả." : "Lượt tạo chưa thành công.", !!pending || files.length > 0 || !!sample);
+  message(e.message);
+}
+async function resumeJob(id) {
+  busy(true);
+  message();
+  uploadState("accepted","Đang kiểm tra video đã gửi…");
+  try { await poll(id); await autoplay(); }
+  catch (e) { failed(e); }
+  finally { busy(false); refresh(); }
+}
+async function recoverJob(id,cancel=false) {
+  if (working) return;
+  if (cancel && !window.confirm("Xóa tệp tạm của lượt dựng dở này?")) return;
+  busy(true);
+  message();
+  const body=new FormData();
+  body.set("action",cancel?"cancel":"resume");
+  try {
+    await api("recovery/"+id,{method:"POST",body,headers:{"X-Linh-Studio":"1"}});
+    document.querySelector('[data-resume="'+id+'"]')?.closest(".resumable").remove();
+    if (!$("recovery").querySelector(".resumable")) $("recovery").hidden=true;
+    if(cancel){
+      if(pending?.id===id) resetResult();
+      return;
+    }
+    pending={id};
+    window.history.replaceState(null,"","#job="+id);
+    await resumeJob(id);
+  } catch(e) { message(e.message); }
+  finally { busy(false); }
+}
+document.querySelectorAll("[data-resume]").forEach(b=>b.onclick=()=>recoverJob(b.dataset.resume));
+document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>recoverJob(b.dataset.cancel,true));
+$("retry").onclick = () => {
+  if (!working && pending?.interrupted) return recoverJob(pending.id);
+  if (!working) return pending?.id ? resumeJob(pending.id) : create();
+};
 async function create() {
   if (working) return;
   if (!files.length && !sample) return $("files").click();
@@ -310,6 +436,13 @@ async function create() {
   if (isFlow() && track("voice")?.size > 64*1024*1024) return message("Bản thu vượt giới hạn 64 MB.");
   const form = new FormData();
   for (const k of ["delivery","name","notes","script","group","tone"]) form.set(k, $(k).value);
+  if (!$("script").value.trim() && !(isFlow() && track("srt"))) {
+    if ($("price").value) {
+      if (!/^[1-9][0-9]{0,11}$/.test($("price").value)) return message("Hãy nhập giá bằng số đồng, không dùng dấu phân cách.");
+      form.set("price",$("price").value);
+    }
+    if ($("targetSeconds").value) form.set("target_seconds",$("targetSeconds").value);
+  }
   form.set("quality",$("quality").value || "standard");
   form.set("highlight",$("highlight").checked?"1":"0");
   form.set("faithful",$("faithful").checked?"1":"0");
@@ -325,16 +458,21 @@ async function create() {
   for (const file of files) form.append("images", file);
   if (sample) form.set("sample", sample);
   message();
+  pending = newSubmission(form);
+  if (pending.id) return resumeJob(pending.id);
   busy(true);
+  uploadState("uploading", "Đang tải ảnh và kiểm tra tệp…");
   try {
-    const job = await api("create", {method:"POST",body:form,headers:{"X-Linh-Studio":"1"}});
+    const job = await api("create", {method:"POST",body:form,
+      headers:{"X-Linh-Studio":"1","Idempotency-Key":pending.key}});
+    if (!/^[a-f0-9]{32}$/.test(job.id)) throw Error("Mã video trả về không hợp lệ.");
+    pending.id = job.id;
     window.history.replaceState(null, "", "#job=" + job.id);
     await poll(job.id);
     await autoplay();
   } catch(e) {
-    if (current) show(current);
-    else $("badge").textContent = "Video mẫu";
-    message(e.message);
+    if (e.status === 409) pending = null;
+    failed(e);
   } finally {
     busy(false);
     refresh();
@@ -373,6 +511,7 @@ $("history").onclick = async () => {
       b.append(img,label);
       b.onclick = () => {
         $("modal").close();
+        clearPending();
         show(item);
         $("edit").hidden = true;
         $("player").scrollIntoView({block:"center"});
@@ -387,14 +526,8 @@ $("boot").hidden = true;
 async function startStudio() {
   const job = /^#job=([a-f0-9]{32})$/.exec(location.hash);
   if (job) {
-    busy(true);
-    try {
-      await poll(job[1]);
-      await autoplay();
-    } catch (e) {
-      $("badge").textContent = "Video mẫu";
-      message(e.message);
-    } finally { busy(false); }
+    pending = {id:job[1]};
+    await resumeJob(job[1]);
   } else {
     if (location.search === "?mode=flow" || location.search === "?mode=demo") {
       $("direction").value = location.search === "?mode=demo" ? "demo" : "flow";

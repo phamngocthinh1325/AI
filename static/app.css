@@ -146,3 +146,15 @@ h3{margin-top:18px;font-size:16px}
 #direction{max-width:72%;background:#fff;font-size:14px}
 #angleHint{margin:10px 0 13px}
 @media(max-width:420px){#directorRow{align-items:stretch;flex-direction:column}#direction{max-width:100%}}
+
+#uploadState{margin-top:12px;font-size:14px;color:#6b4b55}
+#uploadState[data-state="success"]{color:#146447}
+#uploadState[data-state="failed"],#retry{color:#ac2248}
+#retry{margin-bottom:12px;border:1px solid currentColor;padding:8px 14px;border-radius:10px}
+#thumbs .photo{position:relative;display:flex}
+#thumbs .remove{position:absolute;right:-3px;top:-6px;width:26px;height:26px;line-height:18px;border-radius:50%;color:#74213c;box-shadow:0 1px 4px #0002}
+
+#recovery{background:#fff5ef;border:1px solid #edcbb9;border-radius:14px;margin-bottom:14px;padding:14px}
+.resumable{font-size:14px;padding:6px 0;line-height:1.5}
+.resumable button{padding:8px;color:#96254c;font-weight:600}
+.retention{display:block;font-size:12px;color:#684f5a;line-height:1.45;margin:9px 0}

@@ -112,7 +112,7 @@ class Performance:
             # accents in the same breath instead of gesturing for each word.
             score=1.39*detail+1.14*action-.62*ask+weight
             if word in ("và","hay","để","khi","với","thì","là","của","mình","sẽ"): score-=.66
-            if a-last>.26 and i:
+            if a-last>.26 and last >= 0:
                 self.rest.append((a,last))
             last=b
             if center>.42 and center<speech.duration-.54:
@@ -130,13 +130,14 @@ class Performance:
         # every accent. Carry a fraction of the last lift through the breath.
         self.links=[]
         for first,second in zip(self.beats,self.beats[1:]):
-            if second.time-first.time<4.8:
+            resting = any(first.time < a < second.time and a-b > .65 for a,b in self.rest)
+            if second.time-first.time<4.8 and not resting:
                 self.links.append((first.time,second.time,rng.uniform(.105,.21),first.side))
         for i,e in enumerate(self.beats):
             if i and e.time-self.glances[-1][0]<3.65: continue
             self.glances.append((e.time,rng.uniform(.27,.61)))
-        if not self.glances and self.duration>1.32:
-            self.glances=[(.52*self.duration,.21)]
+        if not self.glances and self.duration>1.32 and events:
+            self.glances=[(max(events)[1],.21)]
         # Prefer pauses without blinking on every turn. Closing and opening
         # are asymmetric. Keep both eyes on the same physical blink.
         target=rng.uniform(1.25,2.35)

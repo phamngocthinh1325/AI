@@ -1,0 +1,96 @@
+{
+  "freeze_wrist": true,
+  "source": "https://github.com/Reyhaneh-Sabbagh/Grasp-Dataset",
+  "splits": [
+    [
+      0,
+      1,
+      4,
+      5
+    ],
+    [
+      8,
+      9
+    ],
+    [
+      10,
+      11
+    ]
+  ],
+  "counts": [
+    [
+      288,
+      0
+    ],
+    [
+      144,
+      0
+    ],
+    [
+      141,
+      0
+    ]
+  ],
+  "loss": [
+    {
+      "train": {
+        "mse": 0.11785448412792977,
+        "approach_mae_pct": 2.7476973110275673,
+        "aperture_mae_cm": 1.5361060028272224
+      },
+      "validation": {
+        "mse": 0.11192112914328153,
+        "approach_mae_pct": 3.514323881013278,
+        "aperture_mae_cm": 1.5144813418992125
+      }
+    },
+    {
+      "train": {
+        "mse": 0.06484903383380577,
+        "approach_mae_pct": 2.6436285961948287,
+        "aperture_mae_cm": 1.1288419977650346
+      },
+      "validation": {
+        "mse": 0.04656083581096022,
+        "approach_mae_pct": 3.2342129152985524,
+        "aperture_mae_cm": 0.9798010203945469
+      }
+    },
+    {
+      "train": {
+        "mse": 0.06486372266987837,
+        "approach_mae_pct": 2.663229490550974,
+        "aperture_mae_cm": 1.1283899410734846
+      },
+      "validation": {
+        "mse": 0.046446510886281496,
+        "approach_mae_pct": 3.2654854253596315,
+        "aperture_mae_cm": 0.9786206627983894
+      }
+    },
+    {
+      "train": {
+        "mse": 0.06517165176161542,
+        "approach_mae_pct": 2.8676170421228537,
+        "aperture_mae_cm": 1.1350596796779664
+      },
+      "validation": {
+        "mse": 0.04663351441723936,
+        "approach_mae_pct": 3.438499973789061,
+        "aperture_mae_cm": 0.9819224654167259
+      }
+    }
+  ],
+  "chosen": 2,
+  "activated": 2,
+  "test_base": {
+    "mse": 0.11717236493157043,
+    "approach_mae_pct": 3.6428548491123545,
+    "aperture_mae_cm": 1.4841316818181207
+  },
+  "test_candidate": {
+    "mse": 0.05540447216359439,
+    "approach_mae_pct": 3.6428548491123545,
+    "aperture_mae_cm": 0.9876518902170716
+  }
+}

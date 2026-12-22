@@ -190,6 +190,29 @@ def insert(piece, group, size=SIZE):
 DETAIL_WIDTH = {"cardigan":.57,"headphones":.69}
 
 
+def studio_backdrop(photo, alpha, size, x, y):
+    """Keep an RGBA product's original foreground on a soft neutral field."""
+    from PIL import ImageChops
+    # Do not replicate dark border pixels of a tightly cropped item into
+    # vertical stripes. Render the light falloff at low spatial frequency.
+    v,u=np.mgrid[0:128,0:72]
+    radius=((u-26)/62.)**2+((v-42)/100.)**2
+    weight=Image.fromarray(np.uint8(255*np.exp(-radius))).resize(size,Image.Resampling.BICUBIC)
+    canvas=Image.composite(Image.new("RGB",size,(255,253,248)),
+                           Image.new("RGB",size,(196,181,167)),weight)
+    scale=size[0]/720
+    alpha=alpha.resize(photo.size,Image.Resampling.LANCZOS)
+    shadow=Image.new("L",size)
+    shadow.paste(alpha,(x+round(10*scale),y+round(20*scale)))
+    canvas.paste((54,39,31),(0,0,*size),shadow.filter(ImageFilter.GaussianBlur(25*scale)).point(lambda a:a*.24))
+    # read_image already composited once over white. Substitute just that
+    # background contribution to avoid a second alpha blend at thin edges.
+    bg=canvas.crop((x,y,x+photo.width,y+photo.height))
+    white=ImageChops.multiply(ImageOps.invert(bg),ImageOps.invert(alpha).convert("RGB"))
+    canvas.paste(ImageChops.subtract(photo,white),(x,y))
+    return canvas
+
+
 def original(image, close=False, size=SIZE, detail=None):
     scale = size[0]/720
     # Compose from the actual uploaded pixels at the requested render size.
@@ -210,11 +233,15 @@ def original(image, close=False, size=SIZE, detail=None):
         if y<0:
             photo = photo.crop((0,-y,photo.width,min(photo.height,size[1]-y)))
             y = 0
-    # Extend only the margins and blur there. Do not tint the uploaded pixels.
-    pad = ((y,size[1]-y-photo.height),(x,size[0]-x-photo.width),(0,0))
-    edges = Image.fromarray(np.pad(np.asarray(photo.convert("RGB")),pad,mode="edge"))
-    canvas = edges.filter(ImageFilter.GaussianBlur(32*scale))
-    canvas.paste(photo,(x,y))
+    alpha=image.info.get("product_alpha")
+    if not detail and alpha is not None and alpha.size==image.size and alpha.getextrema()[0]<128:
+        canvas=studio_backdrop(photo,alpha,size,x,y)
+    else:
+        # Full photographs keep their background and original pixels.
+        pad = ((y,size[1]-y-photo.height),(x,size[0]-x-photo.width),(0,0))
+        edges = Image.fromarray(np.pad(np.asarray(photo.convert("RGB")),pad,mode="edge"))
+        canvas = edges.filter(ImageFilter.GaussianBlur(32*scale))
+        canvas.paste(photo,(x,y))
     if close:
         u = {"cardigan":.50,"headphones":.24}.get(detail,.33)
         if detail:

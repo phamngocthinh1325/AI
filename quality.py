@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 
 from speech import envelope
+from runtime_support import retry_io
 
 
 PROFILES = {"standard": ((1080,1920),10), "high": ((1080,1920),11), "draft": ((720,1280),5)}
@@ -27,6 +28,10 @@ def preflight(speech, lines, shots, cuts, images, mode, sample):
     if not np.isfinite(speech.lips).all() or not np.isfinite(speech.samples).all():
         raise ValueError("Âm thanh hoặc dữ liệu môi không hợp lệ.")
     energy = envelope(speech.samples,speech.rate)
+    if not len(energy) or energy.max() < .002:
+        raise ValueError("Không nghe thấy giọng nói. Kiểm tra bản thu trước khi dựng.")
+    if (np.abs(speech.samples) >= .999).mean() > .001:
+        notices.append("Tín hiệu giọng có nhiều đỉnh sát ngưỡng. Kiểm tra tiếng rè ở bản gốc.")
     jaw = speech.lips[:,0]
     if len(energy)!=len(jaw) or jaw.max()<.045:
         raise ValueError("Không có dữ liệu khẩu hình phù hợp với giọng đọc.")
@@ -63,18 +68,26 @@ def preflight(speech, lines, shots, cuts, images, mode, sample):
             "host_surfaces":sorted({s.surface or s.portrait or "front" for s in hosts})}
 
 
+def read_media(command, timeout):
+    result = retry_io(lambda: subprocess.run(command, capture_output=True, timeout=timeout),
+                      attempts=2, timeout_retry=True)
+    if result.returncode or not result.stdout:
+        raise RuntimeError("Không giải mã được bản xuất. Kiểm tra FFmpeg và các luồng hình, tiếng.")
+    return result.stdout
+
+
 def probe(path):
-    result = subprocess.run(["ffprobe","-v","error","-show_streams","-of","json",str(path)],
-                            capture_output=True, check=True)
-    return json.loads(result.stdout)["streams"]
+    raw = read_media(["ffprobe","-v","error","-show_streams","-of","json",str(path)], 15)
+    streams = json.loads(raw).get("streams", [])
+    video = [s for s in streams if s.get("codec_type") == "video"]
+    audio = [s for s in streams if s.get("codec_type") == "audio"]
+    if len(video) != 1 or len(audio) != 1:
+        raise RuntimeError("Bản xuất cần đúng một luồng hình và một luồng tiếng.")
+    return video[0], audio[0]
 
 
 def decode(path, *args):
-    data = subprocess.run(["ffmpeg","-v","error","-xerror","-nostdin","-i",str(path),*args,"pipe:1"],
-                          capture_output=True)
-    if data.returncode or not data.stdout:
-        raise RuntimeError("Không giải mã được bản xuất. "+data.stderr[:240].decode(errors="replace"))
-    return data.stdout
+    return read_media(["ffmpeg","-v","error","-xerror","-nostdin","-i",str(path),*args,"pipe:1"], 90)
 
 
 def longest(mask):
@@ -88,7 +101,11 @@ def visual_check(frames, fps, cuts, notices):
     light = y.mean(axis=(1,2))
     if np.any(y.max(axis=(1,2))<7):
         raise RuntimeError("Phát hiện khung hình đen. Hãy kiểm tra ảnh nguồn hoặc bộ dựng.")
-    delta = abs(np.diff(y,axis=0)).mean(axis=(1,2))
+    # Limit scratch memory for long 1080p reviews decoded at inspection size.
+    delta = np.empty(len(y)-1, dtype=np.float32)
+    for start in range(0, len(delta), 90):
+        block = np.diff(y[start:start+91],axis=0)
+        delta[start:start+90] = np.abs(block,out=block).mean(axis=(1,2))
     steady = longest(delta<.042)
     if steady>fps*.92:
         notices.append("Có đoạn gần như đứng hình trên 0,9 giây.")
@@ -113,8 +130,49 @@ def visual_check(frames, fps, cuts, notices):
     return steady
 
 
+def verify_pickup(frames, fps, start, end, shot):
+    """Check decoded colours against the source, independent of OpenGL buffers."""
+    from pickup import geometry,pose
+    from PIL import ImageFilter
+    item=shot.overlay
+    geo=geometry(item,shot.pickup)
+    ref=item.resize((round(geo[0]/10),round(geo[1]/10)),Image.Resampling.BOX)
+    opaque=np.asarray(ref.getchannel("A").filter(ImageFilter.MinFilter(3)))>=241
+    rgb=np.asarray(ref,dtype=np.float32)[:,:,:3]
+    # Pixel centres at the same reduced resolution as the post-encode scan.
+    yy,xx=np.mgrid[5:935:10,5:720:10]
+    residual=[]
+    for i in range(int(np.ceil(start*fps))+3,int(np.ceil(end*fps))-1):
+        u=(i/fps-start)/(end-start)
+        x,y,w,h,pivot,yaw,roll,*_=pose(shot.pickup,geo,u)
+        dx,dy=xx-x,yy-y
+        px=np.cos(roll)*dx+np.sin(roll)*dy
+        py=-np.sin(roll)*dx+np.cos(roll)*dy
+        obj_x=px/(np.cos(yaw)+px*np.sin(yaw)/2100.)
+        obj_y=py*(1.-obj_x*np.sin(yaw)/2100.)
+        col=np.floor((.5+obj_x/w)*ref.width).astype(int)
+        row=np.floor((pivot+obj_y/h)*ref.height).astype(int)
+        valid=(col>=1)&(col<ref.width-1)&(row>=1)&(row<ref.height-1)
+        r,c=row[valid],col[valid]
+        mask=opaque[r,c]
+        if mask.sum()<24:
+            continue
+        # Median suppresses the thumb's local occlusion without ignoring
+        # disappearance of the entire product or a large colour change.
+        actual=frames[i,:len(yy)][valid]
+        residual.append(float(np.median(np.abs(actual-rgb[r,c])[mask].mean(axis=1))))
+    if not residual:
+        return {"samples":0}
+    if longest(np.array(residual)>50.)>=max(2,round(fps*.16)):
+        raise RuntimeError("Hình sản phẩm trong MP4 khác ảnh gốc nhiều khung liên tiếp. Hãy chọn ảnh rõ hơn.")
+    return {"samples":len(residual),"median":round(float(np.median(residual)),2),
+            "max":round(max(residual),2)}
+
+
 def verify(path, expected, fps, size, mbps, report, speech, shots):
     video,audio = probe(path)
+    if video.get("nb_frames") not in (None, "N/A", str(expected)):
+        raise RuntimeError("Số khung hình trong MP4 khác với lịch dựng.")
     if (video["width"],video["height"])!=size or video["pix_fmt"]!="yuv420p" or (
             video["r_frame_rate"]!=f"{fps}/1" or video["codec_name"]!="h264" or
             audio["codec_name"]!="aac" or int(audio["sample_rate"])!=48000):
@@ -136,7 +194,12 @@ def verify(path, expected, fps, size, mbps, report, speech, shots):
     # Compare it with the source composition after the planned camera zoom.
     errors = []
     for i,shot in enumerate(shots):
-        if shot.gesture or shot.interaction:
+        if shot.pickup:
+            stats=verify_pickup(frames,fps,*report["cuts"][i:i+2],shot)
+            report["pickup_pixels"]=stats
+            if stats["samples"]<fps or stats.get("max",0)>23.:
+                notices.append("Khó kiểm chứng màu sản phẩm khi cầm. Hãy xem lại vùng tay che và đường viền.")
+        if shot.gesture or shot.interaction or shot.pickup:
             continue
         a,b = report["cuts"][i:i+2]
         index = min(len(frames)-1,round((a+b)*fps*.5))
@@ -168,6 +231,7 @@ def verify(path, expected, fps, size, mbps, report, speech, shots):
             report["product_mae_max"]=round(float(err.max()),2)
             if err.max()>9 or np.ptp(err)>4.:
                 notices.append("Vùng sản phẩm đổi màu hoặc bị che. Kiểm tra lại hình xuất.")
+    del frames, pixels
     track = np.frombuffer(decode(path,"-vn","-ac","1","-f","f32le"),"<f4")
     if not np.all(np.isfinite(track)) or np.max(abs(track))<.005:
         raise RuntimeError("Không có âm thanh trong tệp xuất.")

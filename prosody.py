@@ -90,6 +90,8 @@ def head_track(speech, time, energy, stress, amount):
         tilt = side*(.87, -.94, -.31, .68, -.85, .14, .74, -.67)[k%8]
         facing = side*(-.42, .95, -.82, .25, .77, -.65, -.12)[k%7]
         height = (.55, -.57, .79, -.14, -.64, .64, .20)[k%7]
+        # Keep orientation through an uninterrupted breath instead of
+        # reversing left/right at every accent.
         pose = np.array((.112*height+.058*lift, .148*facing-.039*lift+.026*swing,
                          tilt*(.094+.068*emphasis)+.018*swing, .066*facing-.067*tilt))
         onset = start/100
@@ -99,6 +101,8 @@ def head_track(speech, time, energy, stress, amount):
             if onset-rest > .92:
                 track -= previous[:,None]*transition(time-rest, .78)
                 previous[:] = 0
+        if i and onset-rest < 0.:
+            pose = .76*pose + .24*previous
         delay = np.array((.035, -.055, .025, .16))[:,None]
         duration = np.array((.65, .83, .88, .96))[:,None] * (1.1-.22*emphasis)
         move = transition(time-onset+.18-delay, duration)
