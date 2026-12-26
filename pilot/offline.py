@@ -56,20 +56,17 @@ def gpu_slot(path):
         yield
 
 
-def verify_clip(path, frames, size):
-    raw = subprocess.check_output([
-        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
-        "-show_entries", "stream=codec_type,width,height,nb_read_frames", "-of", "json",
-        str(path)], timeout=45)
-    streams = json.loads(raw)["streams"]
-    if len(streams) != 1 or streams[0]["codec_type"] != "video":
-        raise ValueError("Cần đúng một luồng hình không kèm tiếng.")
-    track = streams[0]
-    if (track["width"], track["height"]) != size or int(track["nb_read_frames"]) != frames:
-        raise ValueError("Số khung hoặc kích thước video không khớp.")
+def verify_clip(path, frames, size, fps=None):
+    from pilot.retime import inspect
+    return inspect(path, frames, size, fps)
 
 
-def build(stage, refs, prompt, seed, size, frames, approved):
+def build(stage, refs, prompt, seed, size, frames, approved, *, negative=None, vram=VRAM_GIB, ram=1.6):
+    if negative is not None and (stage != "motion" or not negative.strip() or
+                                 len(negative)>450 or any(c in negative for c in "<>\x00")):
+        raise ValueError("Kiểm tra lời nhắc loại trừ.")
+    if not 1 <= vram <= 16 or not .5 <= ram <= 16:
+        raise ValueError("Kiểm tra giới hạn bộ nhớ.")
     if stage not in ("still", "motion") or not prompt.strip() or len(prompt) > 2600:
         raise ValueError("Kiểm tra loại cảnh và mô tả.")
     if any(c in prompt for c in "<>\x00"):
@@ -86,22 +83,26 @@ def build(stage, refs, prompt, seed, size, frames, approved):
     grid = 32 if stage == "motion" else 16
     if any(v % grid or not 128 <= v <= 1280 for v in size) or size[0] >= size[1]:
         raise ValueError("Kích thước thiếu căn lưới hoặc không phải khung dọc.")
-    common = ["--backend", "cuda0", "--params-backend", "disk", "--max-vram", str(VRAM_GIB),
-              "--max-ram", "1.6", "--attn-type", "flash", "--threads", "5",
+    common = ["--backend", "cuda0", "--params-backend", "disk", "--max-vram", str(vram),
+              "--max-ram", str(ram), "--attn-type", "flash", "--threads", "5",
               "--vae-tiling", "--vae-tile-overlap", "0.20", "--vae-tile-size", "128x128" if stage == "motion" else "256x256",
               "-W", str(size[0]), "-H", str(size[1]), "--sampling-method", "euler",
               "--disable-image-metadata", "-s", str(seed), "-p", prompt]
     if stage == "motion":
         return [*common, "-M", "vid_gen", "--cfg-scale", "5", "--steps", "20",
                 "--flow-shift", "3", "--video-frames", str(frames), "--fps", "16",
-                "--temporal-tiling", "--batched-cfg", "off", "-n", NEGATIVE]
+                "--temporal-tiling", "--batched-cfg", "off", "-n", negative or NEGATIVE]
     return [*common, "--steps", "4", "--cfg-scale", "1.0"]
 
 
-def run(stage, refs, prompt, seed, size, frames, approved, models, cache):
+def run(stage, refs, prompt, seed, size, frames, approved, models, cache, *,
+        negative=None, vram=VRAM_GIB, ram=1.6, minutes=45):
     refs = [p.resolve(strict=True) for p in refs]
     models = models.resolve(strict=True)
-    args = build(stage, refs, prompt, seed, size, frames, approved)
+    if not .1 <= minutes <= 45:
+        raise ValueError("Ngân sách thời gian không hợp lệ.")
+    args = build(stage, refs, prompt, seed, size, frames, approved,
+                 negative=negative, vram=vram, ram=ram)
     motion = stage == "motion"
     weights = [models / name for name in (VIDEO if motion else IMAGE)]
     exe = models / "cuda" / "sd-cli.exe"
@@ -123,6 +124,8 @@ def run(stage, refs, prompt, seed, size, frames, approved, models, cache):
             try:
                 meta = read(manifest)
                 if meta["config"] == cfg and meta["sha256"] == checksum(out):
+                    if motion:
+                        verify_clip(out, frames, size, 16)
                     return out, meta, True
             except (KeyError, ValueError, OSError):
                 pass
@@ -130,7 +133,7 @@ def run(stage, refs, prompt, seed, size, frames, approved, models, cache):
         device = gpu()
         if not device or "free_vram_mb" not in device:
             raise RuntimeError("Chưa đọc được VRAM của GPU NVIDIA. Kiểm tra nvidia-smi.")
-        required_mb = ceil(VRAM_GIB * 1024)
+        required_mb = ceil(vram * 1024)
         if device["free_vram_mb"] < required_mb:
             raise RuntimeError(f"GPU còn dưới {required_mb} MiB trống. Tạm dừng trước khi nạp model.")
         started = time.monotonic()
@@ -155,9 +158,9 @@ def run(stage, refs, prompt, seed, size, frames, approved, models, cache):
             log = cache / (key + ".log")
             with log.open("wb") as target:
                 subprocess.run(cmd, shell=False, cwd=folder, stdout=target, stderr=subprocess.STDOUT,
-                               timeout=2700 if motion else 450, check=True)
+                               timeout=min(minutes * 60, 2700 if motion else 450), check=True)
             if motion:
-                verify_clip(result, frames, size)
+                verify_clip(result, frames, size, 16)
             elif image_size(result) != size:
                 raise ValueError("Ảnh xuất không đúng kích thước.")
             if list(map(checksum, refs)) != cfg["refs"]:

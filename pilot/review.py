@@ -74,6 +74,8 @@ def video_preview(folder, voice):
                        for n, t in enumerate(selected["takes"], 1))):
             raise ValueError("stale")
         notes = [f'Cảnh {n} · {t["note"]}' for n, t in enumerate(selected["takes"], 1) if t.get("note")]
+        if checks.get("requested_audio") == "direct" and checks.get("actual_audio") == "voice-over":
+            notes.insert(0, "Đã yêu cầu nói trực tiếp ở cảnh 1 và 4. Bản này dùng thuyết minh.")
         notices = "".join(f"<li>{html.escape(v)}</li>" for v in notes + checks["warnings"])
         widths = sorted({f"{int(w)} × {int(h)}" for w, h in checks["source_sizes"]})
         resolution = f'{int(checks["width"])} × {int(checks["height"])}'
@@ -162,4 +164,10 @@ def export(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    export(parser.parse_args().root)
+    parser.add_argument("--pairs", type=Path, help="Thư mục có candidates.json để xem và chấm từng cặp")
+    args = parser.parse_args()
+    if args.pairs is not None:
+        from pilot.ballot import export_pairs
+        print(export_pairs(args.root, args.pairs), "cặp chờ chấm")
+    else:
+        export(args.root)

@@ -9,6 +9,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import time
+from pilot import retime as cadence
 import subprocess
 from contextlib import contextmanager
 from uuid import uuid4
@@ -67,7 +69,17 @@ def reviewed_inputs(folder, selection):
         if not re.fullmatch("[a-f0-9]{64}", key):
             raise ValueError("Mã bộ nhớ đệm không hợp lệ.")
         path = folder.parent / "cache" / (key + ".avi")
-        meta = read(path.with_suffix(".json"))
+        sidecar = path.with_suffix(".json")
+        if (path.is_symlink() or sidecar.is_symlink() or path.parent.is_junction()
+                or path.parent.is_symlink()):
+            raise ValueError("Cần tệp cục bộ trong thư mục cache.")
+        if (take.get("product_status") == "wrong_product"
+                or any(t["key"] == key or t.get("sha256") == take["sha256"]
+                       for t in selection.get("excluded", []))):
+            raise ValueError(f"Cảnh {idx} đã bị loại hoặc sai sản phẩm.")
+        meta = read(sidecar)
+        if meta.get("product_status") == "wrong_product":
+            raise ValueError(f"Cảnh {idx} sai sản phẩm.")
         cfg = meta["config"]
         if (cfg["stage"] != "motion" or cfg["refs"] != [still]
                 or hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest() != key
@@ -80,9 +92,11 @@ def reviewed_inputs(folder, selection):
 
         size = (number("-W"), number("-H"))
         count = number("--video-frames")
+        if number("--fps") <= 0 or count not in range(5,122,4):
+            raise ValueError(f"Cảnh {idx} sai FPS hoặc số khung.")
         if abs(count / number("--fps") - cue["samples"] / RATE) > .18:
             raise ValueError(f"Cảnh {idx} quá dài hoặc ngắn so với lời đọc.")
-        verify_clip(path, count, size)
+        verify_clip(path, count, size, number("--fps"))
         used = take.get("use_first_frames", count)
         if type(used) is not int or not .7 * count <= used <= count:
             raise ValueError(f"Đoạn được chọn của cảnh {idx} quá ngắn hoặc quá dài.")
@@ -90,22 +104,15 @@ def reviewed_inputs(folder, selection):
     return audio, clips
 
 
-def graph(clips, cuts):
+def graph(clips, cuts, methods=None, audit=False):
     parts = []
     for i, (_, count, _, _, original) in enumerate(clips):
         length = cuts[i + 1] - cuts[i]
-        # Match each clip to its own interval. Preserve audio samples and aspect.
-        # Only interpolate a deliberately slowed portion of a reviewed take.
-        # Supply edge frames for the lookahead. Never fetch the discarded tail.
-        rate = (f"tpad=stop=3:stop_mode=clone,settb=AVTB,"
-                f"setpts=N*{length}/({count}*{FPS}*TB),"
-                f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:mb_size=8:vsbmc=1"
-                if count != original else
-                f"settb=AVTB,setpts=N*{length}/({count}*{FPS}*TB),fps={FPS}:round=near")
+        method = methods[i] if methods else ("legacy_mci" if count != original else "fps")
+        rate = cadence.filter_chain(method, count, length, FPS)
+        check = f"showinfo@shot{i}=checksum=0," if audit else ""
         parts.append(
-            f"[{i}:v]trim=end_frame={count},{rate},"
-            f"tpad=stop=2:stop_mode=clone,trim=end_frame={length},"
-            f"setpts=N/({FPS}*TB),scale={SIZE[0]}:{SIZE[1]}:flags=lanczos:"
+            f"[{i}:v]{rate},{check}scale={SIZE[0]}:{SIZE[1]}:flags=lanczos:"
             "force_original_aspect_ratio=increase:force_divisible_by=2:out_color_matrix=bt709:out_range=tv,"
             f"crop={SIZE[0]}:{SIZE[1]},setsar=1,format=yuv420p[v{i}]")
     inputs = "".join(f"[v{i}]" for i in range(len(clips)))
@@ -133,8 +140,17 @@ def phrases(scenes, splits=None):
     return cues
 
 
-def captions(path, audio, enabled, splits=None):
+def display_time(t):
+    # ASS is quantised to centiseconds. Floor the nearest video frame's PTS
+    # to ensure the cue is already active when libass renders that frame.
+    frame = (round(t * RATE) * FPS + RATE // 2) // RATE
+    return (frame * 100 // FPS) / 100
+
+
+def captions(path, audio, enabled, splits=None, *, align=True):
     cues = phrases(audio["scenes"], splits) if enabled else []
+    if align:
+        cues = [(display_time(a),display_time(b),line) for a,b,line in cues]
     write_captions(path, cues, highlight=False)
     with path.open("a", encoding="utf-8") as stream:
         stream.write(r"Dialogue: 1,0:00:00.00,0:00:21.00,Default,,0,0,0,,"
@@ -160,24 +176,31 @@ def workspace(parent):
         work.rmdir()
 
 
-def assemble(folder, selection, dest, burn=True):
+def assemble(folder, selection, dest, burn=True, *, retime="auto", speech_mode="voice-over"):
+    if speech_mode not in ("voice-over","direct"):
+        raise ValueError("Chế độ đọc không hợp lệ.")
+    start = time.monotonic()
     folder = folder.resolve(strict=True)
     voice, clips = reviewed_inputs(folder, selection)
     if dest.exists():
         raise FileExistsError("Hãy dùng thư mục mới để giữ bản nháp cũ.")
     cuts = boundaries(voice["scenes"])
+    rows = cadence.plan(clips,cuts,retime)
+    for row in rows:
+        row["requested_audio"] = speech_mode if row["scene"] in (1,4) else "voice-over"
+        row["actual_audio"] = "voice-over"
     dest.parent.mkdir(parents=True, exist_ok=True)
     with workspace(dest.parent.resolve()) as work:
         result = work / "result"
         result.mkdir()
-        captions(work / "review.ass", voice, burn, selection.get("phrase_breaks"))
+        captions(work / "review.ass", voice, burn, selection.get("phrase_breaks"), align=retime!="legacy")
         output = result / "review.mp4"
-        cmd = ["ffmpeg", "-nostdin", "-n", "-v", "error", "-xerror", "-filter_complex_threads", "2"]
+        cmd = ["ffmpeg", "-nostdin", "-n", "-v", "info", "-nostats", "-xerror", "-filter_complex_threads", "2"]
         for path, *_ in clips:
             cmd.extend(["-threads", "2", "-i", str(path)])
         wav = folder / "voice.wav"
         sample_count = sum(scene["samples"] for scene in voice["scenes"])
-        cmd.extend(["-i", str(wav), "-filter_complex", graph(clips, cuts),
+        cmd.extend(["-i", str(wav), "-filter_complex", graph(clips, cuts, [r["method"] for r in rows], audit=True),
                     "-map", "[v]", "-map", f"{len(clips)}:a:0",
                     "-c:v", "libx264", "-threads", "4", "-preset", "fast",
                     "-b:v", f"{MBPS}M", "-maxrate", "6M", "-bufsize", "10M",
@@ -187,7 +210,11 @@ def assemble(folder, selection, dest, burn=True):
                     "-af", f"loudnorm=I=-16:LRA=9:TP=-1.5,aresample=48000,atrim=end_sample={sample_count},asetpts=N/SR/TB",
                     "-movflags", "+faststart", "-metadata", "comment=Video tạo bằng AI",
                     str(output)])
-        subprocess.run(cmd, cwd=work, check=True, timeout=240)
+        try:
+            proc = subprocess.run(cmd, cwd=work, check=True, timeout=cadence.timeout(clips,rows),
+                                  stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(exc.stderr[-900:].decode(errors="replace")) from exc
         with wave.open(str(wav), "rb") as track:
             samples = np.frombuffer(track.readframes(track.getnframes()), "<i2").astype("f") / 32768
         ref = SimpleNamespace(samples=samples, rate=RATE, duration=voice["duration"])
@@ -199,6 +226,15 @@ def assemble(folder, selection, dest, burn=True):
                       synthesis_seconds=[v[3] for v in clips], voice=voice["voice"],
                       lip_sync="not_applicable_voice_over", captions=burn, api_cost_usd=0)
         verify(output, cuts[-1], FPS, SIZE, MBPS, report, ref, [])
+        cadence.check_filters(proc.stderr,cuts,FPS)
+        report.update(retime=retime, scenes=rows, requested_audio=speech_mode, actual_audio="voice-over",
+                      pts=cadence.inspect(output,cuts[-1],SIZE,FPS,silent=False),
+                      cadence=cadence.metrics(output,cuts), pcm_samples=sample_count,
+                      render_seconds=round(time.monotonic()-start,3))
+        if speech_mode == "direct":
+            report["warnings"].append("Chưa có backend khớp môi đã xác minh cho video Wan. Dùng lời bình.")
+        if any(r["reason"] == "missing_minterpolate" for r in rows):
+            report["warnings"].append("FFmpeg thiếu minterpolate. Đã dùng fps.")
         if report["warnings"]:
             report["state"] = "needs_review"
         sidecar = result / "review.srt"
@@ -220,6 +256,9 @@ if __name__ == "__main__":
     parser.add_argument("selection", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--no-captions", action="store_true")
+    parser.add_argument("--retime", choices=("auto","legacy","mci"), default="auto")
+    parser.add_argument("--speech-mode", choices=("voice-over","direct"), default="voice-over",
+                        help="direct chỉ yêu cầu thử ở cảnh 1 và 4, có cảnh báo khi phải dùng thuyết minh")
     args = parser.parse_args()
     print(json.dumps(assemble(args.folder, read(args.selection), args.destination,
-                              not args.no_captions), ensure_ascii=False, indent=2))
+                              not args.no_captions,retime=args.retime,speech_mode=args.speech_mode), ensure_ascii=False, indent=2))
