@@ -7,6 +7,7 @@ import numpy as np
 
 from coupling import spring
 from direction import INTENSITIES
+from motion import spoken_phrases
 from prosody import fundamental
 from speech import envelope
 
@@ -87,6 +88,33 @@ def damp(values,hz,zeta,limit):
     return out
 
 
+def pause_blinks(blinks, rms, returns=()):
+    """Keep the original cadence, but fit both eyelid phases in actual pauses."""
+    edges = np.flatnonzero(np.diff(np.r_[False, rms < .075, False]))
+    gaps = edges.reshape(-1, 2)/100.
+    previous = -2.
+    for at, closing, opening in blinks:
+        # A consonant or a single low-energy tick is not a rest. Prefer
+        # the existing time if the full closure already fits in silence.
+        left, right = gaps[:, 0]+closing, gaps[:, 1]-opening
+        candidates = np.clip(at, left, right)
+        # Leave time to open the eyes before the last frame. Avoid
+        # crowding two blinks when they both move toward the same gap.
+        choices = candidates[(left <= right) & (abs(candidates-at) <= .46)
+                             & (candidates <= len(rms)/100-.20)
+                             & (candidates >= previous+1.9)]
+        # Do not return from an insert with the presenter mid-blink.
+        # Prefer the original cadence over a pause that straddles the cut.
+        for cut in returns:
+            choices = choices[(choices < cut-2*opening) | (choices > cut+.15+closing)]
+        if len(choices):
+            at = float(choices[np.argmin(abs(choices-at))])
+        elif any(cut-2*opening <= at <= cut+.15+closing for cut in returns):
+            continue
+        previous = at
+        yield at, closing, opening
+
+
 class Choreography:
     def __init__(self,speech,plan,observed):
         shots,cuts=plan
@@ -95,11 +123,13 @@ class Choreography:
         style=opt["style"]
         body=level*{"natural":1.,"studio":.74,"casual":1.10,"demonstration":.90}[style]
         t=np.arange(math.ceil(speech.duration*30))/30.
-        self.blinks=observed.blinks
         self.events=[]
         self.beats=[]
         amplitude=envelope(speech.samples,speech.rate)
         rms=amplitude/max(.002,float(np.percentile(amplitude,94)))
+        returns = [cuts[i] for i in range(1, len(shots))
+                   if shots[i].mouth[2] and not shots[i-1].mouth[2]]
+        self.blinks=list(pause_blinks(observed.blinks,rms,returns))
         f0=fundamental(speech.samples,speech.rate,len(rms))
         voiced=f0>0
         pitch=np.zeros_like(f0)
@@ -129,14 +159,17 @@ class Choreography:
         voiced_indices=np.flatnonzero(voiced)
         if len(voiced_indices):
             contour=np.interp(np.arange(len(pitch)),voiced_indices,pitch[voiced])
-            for u,v,text in speech.captions:
+            for u,v,text in spoken_phrases(speech,amplitude):
                 lo=max(0,round(u*100))
                 hi=min(round(v*100),len(strength))
                 if hi-lo<15 or not voiced[lo:hi].any():
                     continue
-                peak=lo+int(np.argmax(strength[lo:hi]))
+                asking=text.endswith("?")
+                # Lead the final spoken stress with the gaze, even if the
+                # first word of the question was much louder.
+                first=max(lo,hi-42) if asking else lo
+                peak=first+int(np.argmax(strength[first:hi]))
                 center=peak/100.
-                asking=text.strip().endswith("?")
                 if center-last_peak<.78 and not asking:
                     continue
                 last_peak=center

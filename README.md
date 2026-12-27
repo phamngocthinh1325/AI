@@ -6,6 +6,8 @@
 
 Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **Chuyển động → Nâng cao** để điều chỉnh phong cách, mức cử chỉ và cách tương tác với sản phẩm. Tiêu chuẩn vẫn được chọn mặc định. Khi không xác nhận được điểm cầm, Linh chuyển sang cảnh bàn và ảnh gốc. Cinematic AI chưa khả dụng trên cấu hình đã thử.
 
+[Thử biểu cảm, mặc áo, đeo kính và trọng số ngón tay](MOTION_PRODUCT_TRIAL.md) trong chế độ Nâng cao. Với áo thun tay ngắn, chọn ảnh chính diện có hai tay áo tách rõ khỏi thân. Mô hình ngón tay mới cần bật riêng bằng `LINH_REACH_MODEL=trial`.
+
 [Bản nâng cấp giai đoạn 2, thử cầm sản phẩm, tiếp tục dựng và kết quả huấn luyện](PHASE2.md)
 
 [Báo cáo giai đoạn 1, vị trí sửa lỗi và hướng dẫn xác minh trên Windows](BAO_CAO.md)
@@ -14,7 +16,7 @@ Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **
 
 Mở **Linh Studio.cmd** hoặc chạy `python ai.py`. Ứng dụng chỉ lắng nghe trên [127.0.0.1:7860](http://127.0.0.1:7860/). Tệp CMD mở lại phiên đang chạy nếu có.
 
-1. Kéo vào từ 1 đến 5 ảnh của cùng một sản phẩm. Ảnh đầu tiên dùng để nhận diện màu, tách nền và ghép vào cảnh. Các ảnh sau bổ sung góc nhìn của cùng một món đồ. Chọn ảnh chụp chính diện với nền trơn, sản phẩm nằm trọn trong khung. Với áo, nên trải phẳng hai tay áo dọc thân áo.
+1. Kéo vào từ 1 đến 5 ảnh của cùng một sản phẩm. Ảnh đầu tiên dùng để nhận diện màu, tách nền và ghép vào cảnh. Các ảnh sau bổ sung góc nhìn của cùng một món đồ. Chọn ảnh chụp chính diện với nền trơn, sản phẩm nằm trọn trong khung. Với áo, trải phẳng và để thấy rõ cả hai tay áo.
 2. Mặc định ứng dụng tự tạo video cục bộ sau khi thêm ảnh. Có thể tắt **Tự tạo khi tải ảnh** để chọn loại sản phẩm, đặt tên, thêm thông tin, chọn giọng và nhập lời đọc riêng. Nếu đã nhập lời riêng, Linh sẽ ưu tiên nội dung đó.
 3. Xem kết quả, nghe lại phát âm, kiểm tra màu, logo, chi tiết và độ khớp trước khi sử dụng. Có thể sửa lời rồi tạo lại.
 4. **Thư viện** mở các video đã tạo. Thư mục `output` chứa MP4, SRT, ảnh bìa JPG và thông tin JSON. Trong khi dựng, `output/.resume/<id>` giữ ảnh đã xử lý, nội dung, bản thu và các đoạn đã xác minh trên máy. Nếu bị gián đoạn, mở lại ứng dụng rồi chọn **Tiếp tục dựng** hoặc **Hủy và xóa mốc**. Sau khi hoàn tất hoặc hủy, ứng dụng dọn dữ liệu tạm của lượt đó. Ảnh sản phẩm có thể xuất hiện nguyên vẹn trong video. Tắt phụ đề trên hình vẫn giữ tệp SRT riêng.

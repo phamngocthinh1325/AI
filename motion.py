@@ -81,7 +81,35 @@ class Expression:
     carry: float = 0.
 
 
-def performance(speech, fps, tone="friendly"):
+def spoken_phrases(speech, rms):
+    """Resegmentation for motion only. Keep SRT/PCM/visemes untouched."""
+    # Word alignment can span wrapped subtitles or multiple sentences in
+    # one caption. Ignore padded silence using the recorded-voice gate.
+    active = rms > max(.002, float(np.percentile(rms, 94))*.055)
+    parts = []
+    for a, b, word in speech.words or speech.captions:
+        word = word.strip().rstrip('"”’»')
+        if not word:
+            continue
+        if parts and (parts[-1].endswith((".", "?", "!", "…")) or a-stop >= .22):
+            yield from _voiced_span(active, start, stop, parts)
+            parts = []
+        if not parts:
+            start = a
+        stop = b
+        parts.append(word)
+    if parts:
+        yield from _voiced_span(active, start, stop, parts)
+
+
+def _voiced_span(active, start, stop, parts):
+    left = max(0, round(start*100))
+    ticks = np.flatnonzero(active[left:round(stop*100)])
+    if len(ticks) >= 3:
+        yield (left+int(ticks[0]))/100, (left+int(ticks[-1])+1)/100, " ".join(parts)
+
+
+def performance(speech, fps, tone="friendly", *, expressive=False, blink_schedule=None):
     """Sample the voice before mixing in music. Times are in seconds."""
     time = np.arange(int(np.ceil(speech.duration*fps))) / fps
     nod = np.zeros_like(time)
@@ -97,12 +125,18 @@ def performance(speech, fps, tone="friendly"):
     # necessarily a stressed syllable. Each track has one sample per 10 ms.
     edges = np.arange(len(speech.lips)+1)*speech.rate//100
     power = np.cumsum(np.r_[0., speech.samples.astype("f8")**2])
-    energy = np.sqrt(np.diff(power[edges.clip(max=len(speech.samples))]))
+    edges = edges.clip(max=len(speech.samples))
+    energy = np.sqrt(np.diff(power[edges]))
+    phrases, onsets = speech.captions, speech.cuts
+    if expressive:
+        rms = energy / np.sqrt(np.maximum(1, np.diff(edges)))
+        phrases = list(spoken_phrases(speech, rms))
+        onsets = [a for a, _, _ in phrases]
     energy /= max(.001, np.percentile(energy, 95))
     stress = np.convolve(energy**.55 * speech.lips[:, 0], np.ones(15)/15, "full")[7:7+len(energy)]
     amount = {"elegant": .74, "lively": 1.17, "friendly": 1.}[tone]
     last = -2.
-    for phrase, (start, end, text) in enumerate(speech.captions):
+    for phrase, (start, end, text) in enumerate(phrases):
         left, right = round(100*start), round(100*end)
         if right <= left:
             continue
@@ -114,18 +148,24 @@ def performance(speech, fps, tone="friendly"):
         sign = 1 if phrase%2 == 0 else -1
         if surprised or questioning:
             pivot = start+.07 if surprised else end-.42
+            if expressive:
+                # Short questions still start with the eyes, never a head
+                # tilt deep into the preceding pause.
+                pivot = max(pivot, start+.055)
             u = time-pivot
             attention += (.97 if surprised else .64)*np.exp(-(u/np.where(u<0,.16,.43))**2)
-            incline += sign*.84*np.exp(-((u-.16)/.48)**2)
+            width = np.where(u < .16, .19, .32) if expressive else .48
+            incline += sign*.84*np.exp(-((u-.16)/width)**2)
             refocus += sign*(np.tanh((u+.115)/.038)-np.tanh((u-.17)/.078))*.5
         else:
             u = time-peak/100
             attention += .24*np.exp(-((u+.11)/.20)**2)
-            incline += sign*.39*np.exp(-((u-.16)/.47)**2)
+            width = np.where(u < .16, .20, .39) if expressive else .47
+            incline += sign*.39*np.exp(-((u-.16)/width)**2)
             refocus += sign*.22*(np.tanh((u+.12)/.04)-np.tanh((u-.06)/.07))
         if text.endswith(("?", "!", ".")):
             # Lift the brows before a question; let a smile linger past the last sound.
-            ending = time-(end-.26)
+            ending = time-(max(start+.08, end-.26) if expressive else end-.26)
             if text.endswith("?"):
                 brow += .82*np.exp(-((ending+.11)/.28)**2)
                 nod -= .48*np.exp(-(ending/.29)**2)
@@ -141,11 +181,11 @@ def performance(speech, fps, tone="friendly"):
 
     # A quick inhale in a phrase break, followed by a longer, quieter exhale.
     last = -3.
-    for index, onset in enumerate(speech.cuts):
+    for index, onset in enumerate(onsets):
         dt = time-onset
         # A short sentence still permits the lips to relax independently
         # of the longer breathing cycle of the shoulders.
-        if index and onset-speech.cuts[index-1] >= .55:
+        if index and onset-onsets[index-1] >= .55:
             intake += np.exp(-((dt+.115)/.103)**2)
         if onset-last < 1.65:
             continue
@@ -157,6 +197,15 @@ def performance(speech, fps, tone="friendly"):
     blink_rng = np.random.default_rng(int(1000 * np.sum(stress[::7])) % 2**32)
     target = blink_rng.uniform(1.33, 1.84)
     pauses = [start-.16 for start in speech.cuts[1:] if start < speech.duration-.1]
+    if expressive and blink_schedule is not None:
+        # A cut between a worn-product shot and the shared presenter must
+        # not restart a blink or interrupt one half way through.
+        for center, closing, opening in blink_schedule:
+            active = (center-.18 < time) & (time < center+.32)
+            dt = time[active]-center
+            value = np.exp(-(dt/np.where(dt < 0, closing, opening))**2)
+            blink[active] = np.maximum(blink[active], value)
+        target = speech.duration
     while target < speech.duration-.22:
         nearby = [p for p in pauses if abs(p-target) < .40]
         window = np.arange(max(0, int(100*target)-24), min(len(energy),int(100*target)+24))

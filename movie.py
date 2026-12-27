@@ -91,11 +91,22 @@ def shot_plan(shots, speech, sample):
 
 
 def motion_tracks(shots,speech,tone,cues=None):
-    expressions=list(performance(speech,FPS,tone))
+    expressions=list(performance(speech,FPS,tone,
+                                 expressive=any(bool(s.direction) for s in shots),
+                                 blink_schedule=getattr(cues,"blinks",None)))
     follow=None
     if any(s.gesture in (12,13,14,15) for s in shots):
         follow=Follow(cues or presenter.Performance(speech),expressions,FPS)
     return expressions,follow
+
+
+def _dissolve(before, after):
+    if bool(before.mouth[2]) == bool(after.mouth[2]):
+        return False
+    # A worn product and its packshot have different positions and scales.
+    # A double exposure duplicates the print or puts a logo across the face.
+    angles = {(shot.direction or {}).get("angle") for shot in (before, after)}
+    return not (angles & {"listen", "adjust", "portrait"} and angles & {"photo", "detail"})
 
 
 def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, plan=None, start_frame=0, saved_motion=None, measures=None, lip_frames=None, journal=None):
@@ -139,7 +150,7 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                 if previous>=0 and min(cuts[shot+1]-cuts[shot],cuts[shot]-cuts[shot-1])>.6:
                     # A brief dissolve uses only frames within the original
                     # timeline. Do not overlap two separately posed faces.
-                    if bool(shots[previous].mouth[2]) != bool(shots[shot].mouth[2]):
+                    if _dissolve(shots[previous], shots[shot]):
                         outgoing = Image.frombytes("RGBA",size,bytes(pixels))
                         first = i
                 update(30+round(61*t/speech.duration), f"Dựng cảnh {shot+1}/{len(shots)}")

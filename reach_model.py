@@ -1,5 +1,7 @@
 """Conditioned reach model. No training dependencies in the renderer."""
 from functools import lru_cache
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 import os
 import numpy as np
@@ -7,6 +9,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 TYPES = ("bottle", "cup", "bar", "box", "dice", "plank")
 POINTS = np.linspace(0., 1., 61)
+# Offline residual on reach_best, trained by pilot.train_aperture.
+# Only this evaluated candidate is enabled. See assets/GRASP_LICENSE.txt.
+TRIAL_SHA256 = "eb9d23879d3e85280e24ce18551a02141029dd9449b365761a8c9cef1df457b9"
 
 
 def inputs(kind):
@@ -21,13 +26,33 @@ def infer(x, weights):
 
 
 def selected():
-    return "base" if os.getenv("LINH_REACH_MODEL") == "base" else "best"
+    # A process setting: pickup, filming and the journal cache tracks or versions.
+    name = os.getenv("LINH_REACH_MODEL")
+    return name if name in ("base", "trial") else "best"
 
 
-@lru_cache(maxsize=2)
+def _trial_source(path):
+    # Check the exact bytes we decode, including when a valid but different
+    # NPZ was copied accidentally. Do not silently use the pad preset instead.
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(64 * 1024)
+        if len(data) == 64 * 1024 or sha256(data).hexdigest() != TRIAL_SHA256:
+            raise ValueError("Unexpected reach trial checksum")
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            "Thiếu hoặc sai tệp assets/reach_trial.npz. Khôi phục đúng tệp hoặc "
+            "đặt LINH_REACH_MODEL=best rồi khởi động lại Linh Studio."
+        ) from exc
+    return BytesIO(data)
+
+
+@lru_cache(maxsize=3)
 def load(name):
-    with np.load(ROOT/"assets"/("reach_"+name+".npz"), allow_pickle=False) as z:
-        weights = tuple(z[k] for k in ("w","b","v","offset"))
+    path = ROOT / "assets" / ("reach_" + name + ".npz")
+    source = _trial_source(path) if name == "trial" else path
+    with np.load(source, allow_pickle=False) as z:
+        weights = tuple(z[k] for k in ("w", "b", "v", "offset"))
         if not all(np.isfinite(a).all() for a in weights):
             raise ValueError("Trọng số cầm nắm không hợp lệ.")
         return weights

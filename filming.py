@@ -173,8 +173,43 @@ def boundaries(speech):
     return [*cuts,duration]
 
 
+
+def _wear_views(piece, group, title, options, warnings):
+    """Only apply calibrated plates when the policy allows a worn view."""
+    from scenes import on_body
+    if options and options["interaction"] not in ("auto", "demonstrate"):
+        return None
+    glasses = group == "accessory" and re.search(r"\b(kính|glasses|sunglasses)\b", title, re.I)
+    if not options or (group != "top" and not glasses):
+        return on_body(piece, group, title, group)
+
+    from hashlib import sha256
+    # A same-size replacement portrait can move the eyes, arms or neckline.
+    with Image.open(ROOT/"static/linh.png") as source:
+        base = source.convert("RGB")
+    calibrated = "94dca19b612b54f2bfebd50de946cbacdebcd1abcf675123043605f527bc32c6"
+    if base.size != (941, 1672) or sha256(base.tobytes()).hexdigest() != calibrated:
+        warnings.append("Ảnh nhân vật đã thay đổi. Bỏ cảnh mặc hoặc đeo để tránh sai vị trí.")
+        return None
+
+    if glasses:
+        from eyewear_fit import fit
+        hint = "Cần ảnh kính chính diện, thấy hai tròng và cầu kính."
+    else:
+        from garment_fit import fit
+        hint = "Cần ảnh áo thun tay ngắn chính diện, thấy rõ thân áo và hai tay áo."
+        if re.search(r"\b(tay dài|dài tay|áo khoác|sơ mi|hoodie|cardigan|long sleeve|jacket)\b", title, re.I):
+            warnings.append(hint)
+            return None
+    fitted = fit(base, piece)
+    if fitted is None:
+        warnings.append(hint)
+        return None
+    return on_body(piece, group, title, group, fitted=fitted)
+
+
 def arrange(images,group,title,speech,size,options=None):
-    from scenes import predict,presented,on_body
+    from scenes import predict,presented
     from pickup import category, shot_for
     kind=category(group,title)
     piece=isolate(images[0],predict)
@@ -205,11 +240,11 @@ def arrange(images,group,title,speech,size,options=None):
                     picks["side"]=profile
                 usable="headphones"
         elif layout=="wear":
-            first,detail=on_body(piece,group,title,group)
-            picks["listen"]=first
-            picks["adjust"]=detail
-            picks["portrait"]=first
-            usable="clothing"
+            views=_wear_views(piece,group,title,options,warnings)
+            if views:
+                first,detail=views
+                picks.update(listen=first,adjust=detail,portrait=first)
+                usable="clothing"
         if group=="headphones" or layout=="palm":
             bounds={"phone":(180,310),"watch":(146,264),"case":(211,245),
                     "beauty":(182,286)}.get(kind,(315,436))
@@ -224,15 +259,21 @@ def arrange(images,group,title,speech,size,options=None):
         warnings.append("Sản phẩm được giới thiệu trên lòng bàn tay. Tỷ lệ chỉ mang tính minh họa.")
     elif usable:
         warnings.append("Cảnh đeo hoặc mặc thử là minh họa. Hãy đối chiếu hình dáng, viền và logo với ảnh gốc.")
-    else:
+    elif not options or options["interaction"] in ("auto","demonstrate"):
         warnings.append("Dùng cảnh bàn và cận sản phẩm vì ảnh chưa đủ thông tin để mô phỏng cách dùng.")
     picks.setdefault("detail",original(images[0],True,size))
     cuts=boundaries(speech)
     slot=-1
     chosen=piece
+    wearing=False
     if options:
         import direction
         meta,chosen,grasp=direction.casting(options,piece,kind,images,speech,picks,warnings)
+        # The desk portrait has the default outfit. Keep the fitted plate
+        # through the return shot, interleaving only real product views.
+        wearing=usable=="clothing" and "listen" in picks
+        if wearing:
+            picks.pop("table",None)
         # Do not make a phone the size of the host's torso in table mode.
         if masked and kind in ("phone","watch","case","beauty") and not floor:
             from presentation import grounded
@@ -272,9 +313,9 @@ def arrange(images,group,title,speech,size,options=None):
             # Preserve a legible, unobstructed insert before returning to
             # the presenter. Prefer a real caption onset to a mid-word cut.
             if len(suffix)==1 and suffix[0]-end>=3.32:
-                options=[a for a in marks if end+1.45<a<suffix[0]-1.55]
-                if options:
-                    suffix.insert(0,min(options,key=lambda a:abs(a-end-1.87)))
+                onsets=[a for a in marks if end+1.45<a<suffix[0]-1.55]
+                if onsets:
+                    suffix.insert(0,min(onsets,key=lambda a:abs(a-end-1.87)))
             slot=len(prefix)
             cuts=[*prefix,start,end,*suffix]
             picks["pickup"]=take
@@ -320,6 +361,20 @@ def arrange(images,group,title,speech,size,options=None):
             preferred=["photo"]
         if options:
             preferred=direction.shot_order(preferred,meta,picks,text,i,count,labels[-1] if labels else None)
+        if wearing and count>=3:
+            # Reserve the original medium view for the close. Otherwise a
+            # previous 'listen' shot would force a cut to the packshot.
+            if i==count-1:
+                preferred=["portrait"]
+            elif i==count-2:
+                if nphoto<len(photos)-1:
+                    preferred=["photo"]
+                elif labels[-1]=="photo":
+                    preferred=["adjust","detail"] if fit or hearing else ["detail","adjust"]
+                elif preferred[0] not in ("adjust","photo","detail"):
+                    preferred=["photo","detail"]
+            elif 0<i and (fit or hearing) and preferred[0] in ("palm","table"):
+                preferred=["adjust","photo"]
         if i==slot:
             preferred=["pickup"]
         elif slot>=0 and i==slot+1 and i<count-1:

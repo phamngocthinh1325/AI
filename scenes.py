@@ -193,11 +193,12 @@ def closer(shot):
     return replace(crop, overlay=None,gesture=1)
 
 
-def on_body(piece, group, name, category):
+def on_body(piece, group, name, category, *, fitted=None):
     if group == "accessory":
         # This branch is reached only for headwear or eyewear.
         name = "kính" if any(k in name.casefold() for k in ("kính", "glasses")) else "mũ"
-    first = wearer(presented(piece, group, name), group, name)
+    frame = presented(piece, group, name) if fitted is None else fitted
+    first = wearer(frame, group, name)
     if group in ("outfit", "bottom") or (group == "accessory" and name == "mũ"):
         return first, insert(piece, group)
     center = {"top": (.5, .54),
