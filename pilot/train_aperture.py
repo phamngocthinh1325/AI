@@ -84,7 +84,7 @@ def render_pred(p):
     x[:,:,2:]-=x[:,-1:,2:].copy()
     return x.clip(-1,1)
 
-def fit(baseline,train,delta_cm,lam):
+def fit(baseline,train,delta_cm,lam, *, gains=None):
     """Tanh features for time gated to one grasp family. IRLS estimates just
     the four outputs in cm, then converts to the model's 5 cm units.
     Other existing weights and the first two output columns are frozen.
@@ -126,6 +126,9 @@ def fit(baseline,train,delta_cm,lam):
                     w=np.broadcast_to(w,y.shape)
                 beta=np.linalg.solve(F.T@(w.sum(0)[:,None]*F)+penalty,F.T@(w*y).sum(0))
             V[sl,2+d]=beta/5.
+        if gains is not None:
+            # Recompute the endpoint intercepts below after scaling each family.
+            V[sl,2:]*=gains[j]
     gateW=np.zeros((9,k))
     gateW[3:]=40*np.eye(k)
     gateB=np.full(k,-20.)

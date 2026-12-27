@@ -70,6 +70,8 @@ def read(path):
 
 @lru_cache(maxsize=1)
 def versions():
+    import cinema
+    import coupling
     import prepare_models
     import reach_model
     import onnxruntime
@@ -80,6 +82,7 @@ def versions():
             source.update(p.read_bytes())
     return dict(schema=2,code=source.hexdigest(),onnxruntime=onnxruntime.__version__,
                 provider="CPUExecutionProvider",reach=reach_model.selected(),
+                body=coupling.selected(),lips=cinema.selected(),
                 models={k:v[2] for k,v in prepare_models.FILES.items() if k.endswith(".onnx")},
                 assets={p.name:checksum(p) for p in sorted((root/"assets").glob("*.npz"))})
 

@@ -8,6 +8,8 @@ Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **
 
 [Thử biểu cảm, mặc áo, đeo kính và trọng số ngón tay](MOTION_PRODUCT_TRIAL.md) trong chế độ Nâng cao. Với áo thun tay ngắn, chọn ảnh chính diện có hai tay áo tách rõ khỏi thân. Mô hình ngón tay mới cần bật riêng bằng `LINH_REACH_MODEL=trial`.
 
+[Huấn luyện ngoại tuyến và so sánh A/B trên điện thoại, áo đỏ](OFFLINE_TRAINING.md). Hai mô hình thử được bật riêng bằng `LINH_BODY_MODEL=trial` và `LINH_LIP_MODEL=trial`. Hãy hoàn tất lượt dựng đang chạy trước khi đổi cấu hình và khởi động lại.
+
 [Bản nâng cấp giai đoạn 2, thử cầm sản phẩm, tiếp tục dựng và kết quả huấn luyện](PHASE2.md)
 
 [Báo cáo giai đoạn 1, vị trí sửa lỗi và hướng dẫn xác minh trên Windows](BAO_CAO.md)

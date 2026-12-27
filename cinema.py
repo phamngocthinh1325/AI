@@ -1,11 +1,19 @@
 """Linh's local speech-to-expression network. Inference needs NumPy and the fitted weights."""
 from functools import lru_cache
+from hashlib import sha256
+from io import BytesIO
+import os
 from pathlib import Path
 
 import numpy as np
 
 WEIGHTS = Path(__file__).with_name("assets") / "articulation.npz"
 DIALOGUE = WEIGHTS.with_name("dialogue.npz")
+TRIAL = WEIGHTS.with_name("articulation_trial.npz")
+TRIAL_SHA256 = "7d90c9bf00e8d35fe18da9187facc1ff87c5fb647a8fb9e7eccf7ce5d2cc50a6"
+BASE_SHA256 = "4de85192fde4b8c9569d19ea74893b630c5a597854e68ed52ffe5045e3fe88ca"
+DIALOGUE_SHA256 = "91ca74b684dbed7bab1b1117b5e45439d16aad0fe3b955a6e9e5d753e2cb586d"
+
 # Keep tone marks attached to their vowels, including the Vietnamese eSpeak
 # conventions for rising tones and the unrounded vowel in "tư".
 PHONES = ("^$.,!?;:", " ", "mbpɓ", "fv", "szʃʒ", "tdɗnlɲ", "kɡxhcŋɣ",
@@ -79,6 +87,70 @@ def forward(x, layers):
     return x
 
 
+def selected():
+    """Read the process setting before rendering and checkpoint creation."""
+    return "trial" if os.getenv("LINH_LIP_MODEL") == "trial" else "base"
+
+
+@lru_cache(maxsize=1)
+def _adapter():
+    # The learned residual assumes a specific base and dialogue network.
+    # Only enable this evaluated combination, with no silent downgrade.
+    try:
+        for path, digest in ((WEIGHTS, BASE_SHA256), (DIALOGUE, DIALOGUE_SHA256),
+                             (TRIAL, TRIAL_SHA256)):
+            with path.open("rb") as f:
+                data = f.read(256*1024)
+            if sha256(data).hexdigest() != digest:
+                raise ValueError("Unexpected model checksum")
+        with np.load(BytesIO(data), allow_pickle=False) as obj:
+            w, b = obj["weights"], obj["bias"]
+            if int(obj["version"]) != 1 or w.shape != (172, 6) or b.shape != (6,):
+                raise ValueError("Unexpected model shape")
+            if not (np.isfinite(w).all() and np.isfinite(b).all()):
+                raise ValueError("Non-finite model")
+        return w, b
+    except (KeyError, OSError, ValueError) as exc:
+        raise RuntimeError("Thiếu hoặc sai tệp mô hình khẩu hình thử nghiệm. "
+                           "Khôi phục bộ tệp hoặc đặt LINH_LIP_MODEL=base và khởi động lại.") from exc
+
+
+def _temporal_features(x, prediction):
+    """Phoneme occupancy around a tick and interactions with acoustic energy.
+
+    Each sequence is independent. Never gather context across a sentence cut.
+    The input is the same 100 Hz feature matrix used by the base MLP.
+    """
+    center = CONTEXT.index(0)*(8+len(PHONES))
+    col = x[:, center:center+8+len(PHONES)]
+    phones = col[:, 8:]
+    energy = smooth(col[:, 0], 3.)[:, None]
+    rate = x[:, -1:]
+    ids = np.arange(len(x))
+    blocks = [prediction, col[:, :8], energy, rate, prediction*energy]
+    # Pad and filter all phonemes together. Adjacent 3-tick windows
+    # share the exact same smoothed sequence, only their centers move.
+    last_sigma = None
+    for sigma, offset in ((1.6, 0), (3., 0), (3., 4), (5., -3)):
+        if sigma != last_sigma:
+            r = int(np.ceil(3*sigma))
+            taps = np.exp(-.5*(np.arange(-r, r+1)/sigma)**2)
+            padded = np.pad(phones, ((r,r), (0,0)), mode="edge")
+            windows = np.lib.stride_tricks.sliding_window_view(padded, 2*r+1, axis=0)
+            occupancy = windows @ (taps/taps.sum())
+            last_sigma = sigma
+        mass = occupancy[np.clip(ids+offset, 0, len(x)-1)]
+        blocks.extend((mass, mass*energy))
+        if offset == 0:
+            blocks.append(mass*rate)
+    return np.column_stack(blocks).astype("f4")
+
+
+def _correct(x, prediction, adapter):
+    weights, bias = adapter
+    return prediction + _temporal_features(x, prediction) @ weights + bias
+
+
 def phrasing(y, strength):
     """Refine synthetic speech using the dynamics learned from visual dialogue."""
     # Map phonetic controls into normalized aperture and width. Sample the
@@ -108,7 +180,14 @@ def articulation(chunk, tone):
 def from_audio(samples,rate,codes,tone):
     style = {"elegant":-1,"friendly":0,"lively":1}[tone]
     x = features(samples,rate,codes,style)
+    adapter = _adapter() if selected() == "trial" else None
     prediction = forward(x, network())
+    if adapter is not None:
+        prediction = _correct(x, prediction, adapter)
+    return _controls(x, codes, prediction)
+
+
+def _controls(x, codes, prediction):
     y = np.stack([smooth(v,s) for v,s in zip(prediction.T,SMOOTH)], axis=1)
     # Keep true silence silent. A short energy tail carries the end of a word.
     energy = x[:,CONTEXT.index(0)*(8+len(PHONES))]
