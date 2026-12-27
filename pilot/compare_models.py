@@ -1,7 +1,7 @@
 """Compare real Enhanced exports on the same local Piper samples and alignments.
 
 Run from the project root with python -B -m pilot.compare_models NEW_DIR --body --lips.
-Pass --shirt with --lips alone for the optional local shirt/voice/SRT fixture.
+Pass --shirt with --body and/or --lips for the optional local shirt/voice/SRT fixture.
 One isolated process per configuration keeps ONNX, model and track caches separate.
 """
 import argparse
@@ -208,8 +208,8 @@ def main():
     parser.add_argument("--shirt", action="store_true", help="Use the local red shirt, SRT and WAV.")
     args = parser.parse_args()
     if args.shirt:
-        if args.body or args.grip:
-            parser.error("Cảnh áo này chỉ hỗ trợ thử mô hình khẩu hình. Dùng --shirt --lips.")
+        if args.grip:
+            parser.error("Cảnh áo không nhấc vật. Dùng --shirt với --body hoặc --lips.")
         for name in ("voice.wav", "voice.srt", "source.png"):
             if not (ROOT/"output"/"pilot"/"shirt"/name).is_file():
                 parser.error("Thiếu tệp output/pilot/shirt/" + name)
@@ -235,10 +235,10 @@ def main():
         right, joints_b, lips_b, _ = run("trial", trial, recorded)
         print("B", right["frames"], right["seconds"], flush=True)
         check_pair(left, right, args.shirt)
-        if not args.shirt and (joints_a is None or joints_b is None):
+        if joints_a is None or joints_b is None:
             raise ValueError("Thiếu chuyển động thân và cổ.")
         metrics = dict(before=left, trial=right, settings=trial,
-                       joints_rad=None if args.shirt else compare_tracks(joints_a, joints_b),
+                       joints_rad=compare_tracks(joints_a, joints_b),
                        lips=compare_tracks(lips_a, lips_b))
         metrics.update(exports(work, out, left["frames"], PROFILES[args.quality][0], args.shirt))
         write(out/"checks.json", metrics)

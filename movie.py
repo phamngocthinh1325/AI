@@ -95,7 +95,7 @@ def motion_tracks(shots,speech,tone,cues=None):
                                  expressive=any(bool(s.direction) for s in shots),
                                  blink_schedule=getattr(cues,"blinks",None)))
     follow=None
-    if any(s.gesture in (12,13,14,15) for s in shots):
+    if any(s.coordinated_wear or s.gesture in (12,13,14,15) for s in shots):
         follow=Follow(cues or presenter.Performance(speech),expressions,FPS)
     return expressions,follow
 
@@ -309,7 +309,7 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             cues=presenter.Performance(speech)
             if enhanced:
                 from choreography import Choreography
-                cues=Choreography(speech,plan,cues)
+                cues=Choreography(speech,plan,cues,tone)
                 results["motion_v3"]=dict(shots[0].direction,events=cues.events)
                 for shot in shots:
                     if shot.grasp:
@@ -318,7 +318,7 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                            blink_times=[round(float(b[0]),3) for b in cues.blinks],
                            source="recording" if timeline and timeline.audio else "piper",
                            srt_cues=len(speech.captions) if timeline else 0)
-        if enhanced and not any(s.gesture in (12,13,14) for s in shots):
+        if enhanced and not any(s.coordinated_wear or s.gesture in (12,13,14) for s in shots):
             results["warnings"].append("Góc này dùng chuyển động cơ thể tiêu chuẩn vì chưa có khớp nâng cao.")
         if male:
             if not masked:

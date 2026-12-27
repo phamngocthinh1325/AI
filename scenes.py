@@ -280,6 +280,8 @@ class Camera:
         self.size = size
         self.ctx = ctx = gl.create_standalone_context(require=330)
         self.program = ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
+        self.program["actorRoom"] = 13
+        self.room = None
         self.program["displayLayer"] = 6
         self.layer = ctx.texture(self.size, 4)
         self.program["seam"] = 7
@@ -351,6 +353,10 @@ class Camera:
             self.portrait = prefix
         eyes = shot.landmarks(shot.eyes)
         self.program["eyes"] = eyes if prefix or not shot.portrait else (0., 0., 0., 0.)
+        self.wearing = shot.coordinated_wear
+        self.program["coordinatedWear"] = self.wearing
+        if self.arm:
+            self.arm.prog["coordinatedWear"] = self.wearing
         self.gesture = shot.gesture
         self.program["gesture"] = shot.gesture
         self.program["hasItem"] = shot.overlay is not None
@@ -358,7 +364,8 @@ class Camera:
             overlay = shot.overlay if shot.overlay.size==self.size else shot.overlay.resize(self.size,Image.Resampling.LANCZOS)
             self.layer.write(overlay.tobytes())
         self.layer.use(6)
-        key = id(shot.image)
+        separate = bool(shot.direction and (self.wearing or self.gesture in (12,13,14)))
+        key = (id(shot.image), self.gesture, separate)
         if key not in self.cache:
             im = ImageOps.fit(shot.image, self.size, Image.Resampling.LANCZOS)
             depth = predict("depth", im, (252, 448)) if shot.gesture else np.zeros((448, 252), "f4")
@@ -367,8 +374,21 @@ class Camera:
             x,y,w,tilt = shot.landmarks(shot.mouth)
             s = self.size[0]/720
             seam = lip_seam(im,(x*s,y*s,w*s,tilt))
-            self.cache[key] = (shot.image, im.tobytes(), np.asarray(depth, "f4") / 255., seam)
-        _, rgb, depth, seam = self.cache[key]
+            room = None
+            if separate:
+                from actor_layers import prepare
+                plate = prepare(im, shot, predict)
+                if plate is not None:
+                    room = plate.tobytes()
+            self.cache[key] = (shot.image, im.tobytes(), np.asarray(depth, "f4") / 255., seam, room)
+        _, rgb, depth, seam, room = self.cache[key]
+        self.program["splitActor"] = room is not None
+        if room is not None:
+            if self.room is None:
+                self.room = self.ctx.texture(self.size, 4)
+                self.room.repeat_x = self.room.repeat_y = False
+            self.room.write(room)
+            self.room.use(13)
         self.seam.write(seam)
         self.seam.use(7)
         self.rgb.write(rgb)
@@ -380,7 +400,7 @@ class Camera:
 
     def _draw_pose(self, f, i, seconds, pose, expression, action):
         drive(self.program, seconds, f, i, pose, expression, self.arm, self.gesture, action)
-        if self.follow is not None and self.gesture in (13,14,15):
+        if self.follow is not None and (self.wearing or self.gesture in (13,14,15)):
             from filming import guide
             guide(self,seconds,f,action)
         self.program["screenShift"] = (0.,0.)

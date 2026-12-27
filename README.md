@@ -6,6 +6,8 @@
 
 Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **Chuyển động → Nâng cao** để điều chỉnh phong cách, mức cử chỉ và cách tương tác với sản phẩm. Tiêu chuẩn vẫn được chọn mặc định. Khi không xác nhận được điểm cầm, Linh chuyển sang cảnh bàn và ảnh gốc. Cinematic AI chưa khả dụng trên cấu hình đã thử.
 
+[Chuyển động đồng bộ và chọn điểm cầm theo ảnh tải lên](NATURAL_PRESENTATION.md) trong chế độ Nâng cao. Để xem cảnh cầm, chọn **Minh họa cách dùng**, dùng lời thoại dài ít nhất 7,6 giây và ảnh một vật có đường viền rõ. Cảnh áo đã hỗ trợ thử cả `--shirt --body` với `pilot.compare_models`.
+
 [Thử biểu cảm, mặc áo, đeo kính và trọng số ngón tay](MOTION_PRODUCT_TRIAL.md) trong chế độ Nâng cao. Với áo thun tay ngắn, chọn ảnh chính diện có hai tay áo tách rõ khỏi thân. Mô hình ngón tay mới cần bật riêng bằng `LINH_REACH_MODEL=trial`.
 
 [Huấn luyện ngoại tuyến và so sánh A/B trên điện thoại, áo đỏ](OFFLINE_TRAINING.md). Hai mô hình thử được bật riêng bằng `LINH_BODY_MODEL=trial` và `LINH_LIP_MODEL=trial`. Hãy hoàn tất lượt dựng đang chạy trước khi đổi cấu hình và khởi động lại.

@@ -7,7 +7,7 @@ import numpy as np
 
 from coupling import spring
 from direction import INTENSITIES
-from motion import spoken_phrases
+from motion import action_for, spoken_phrases
 from prosody import fundamental
 from speech import envelope
 
@@ -116,7 +116,7 @@ def pause_blinks(blinks, rms, returns=()):
 
 
 class Choreography:
-    def __init__(self,speech,plan,observed):
+    def __init__(self,speech,plan,observed,tone="friendly"):
         shots,cuts=plan
         opt=shots[0].direction
         level=INTENSITIES[opt["intensity"]]
@@ -194,11 +194,11 @@ class Choreography:
             if shot.pickup:
                 self.events.append(dict(intent="pickup",start=round(a,3),end=round(b,3)))
                 continue
-            if shot.gesture not in (12,13,14):
+            if not shot.coordinated_wear and shot.gesture not in (12,13,14):
                 continue
             closing=index==len(shots)-1 and index>0
             hand_allowed=opt["interaction"]!="none" and not closing
-            aim={12:.13,13:-.31,14:1.}[shot.gesture]
+            aim={1:-.32,12:.13,13:-.31,14:1.}[shot.gesture]
             words=[(u,v,w) for u,v,w in speech.words if a<=(u+v)*.5<b]
             candidates=[]
             if closing:
@@ -278,12 +278,51 @@ class Choreography:
                 reach+=weight*hold(t,center-.34,center+.11,stop+.04,stop+.70)
                 wrist+=weight*hold(t,center-.25,center+.15,stop+.08,stop+.76)
                 digits+=weight*hold(t,center-.17,center+.18,stop+.04,stop+.69)
+        # Connect the wide shot to the same pickup clock as the close-up.
+        # A look down at a product near the centre doesn't require a yaw.
+        down=np.zeros_like(t)
+        for index,(shot,a,b) in enumerate(zip(shots,cuts,cuts[1:])):
+            if shot.pickup and index and shots[index-1].gesture==12:
+                parent=shots[index-1]
+                rect=parent.overlay.getbbox() if parent.overlay is not None else None
+                if not rect:
+                    continue
+                cx=(rect[0]+rect[2])*.5/parent.overlay.width
+                eye_x=parent.landmarks(parent.eyes)[0]/720.
+                side=float(np.clip((cx-eye_x)*2.,-.82,.82))
+                # Eyes acquire the target before the cut. Settle after the
+                # fingers release, then return to eye contact before the neck.
+                start=max(cuts[index-1]+.15,a-.64)
+                eye=hold(t,start,start+.15,a+.20,a+.50)
+                neck=hold(t,start+.13,a-.04,a+.27,a+.73)
+                if index+1<len(shots) and shots[index+1].gesture==12:
+                    eye+=hold(t,b-.50,b-.28,b+.02,b+.23)*.54
+                    neck+=hold(t,b-.48,b-.15,b+.08,b+.49)*.61
+                lean+=.38*body*neck
+                self.events.append(dict(intent="look_to_grip",eye=round(start,3),
+                                        head=round(start+.13,3),at=round(a,3)))
+            elif shot.coordinated_wear and shot.interaction in ("neckline","collar"):
+                action=action_for(shot,a,b,speech.words or speech.captions,tone)
+                start=max(a,action.contact-action.lift-.16)
+                stop=min(action.release,action.contact+.34)
+                eye=hold(t,start,start+.13,stop,stop+.19)
+                neck=hold(t,start+.12,action.contact,stop+.06,stop+.49)
+                side=-.30
+                self.events.append(dict(intent="look_to_collar",eye=round(start,3),
+                                        head=round(start+.12,3),at=round(action.contact,3)))
+            else:
+                continue
+            bearing=bearing*(1.-eye)+side*eye
+            focus=np.maximum(focus,eye)
+            target=target*(1.-neck)+side*neck
+            down=np.maximum(down,neck)
+
         # Hold the support still during numerical detail. Smooth the pressure
         # independently, so it never snaps to zero at a caption boundary.
         stable=1.-.59*np.clip(settling,0.,1.)
         self.hand=damp(np.column_stack((reach*stable,wrist*stable,digits*stable,
                                       (reach-wrist)*.66)),3.65,.94,.105)
-        self.turn=damp(np.column_stack((-.103*body*abs(target)-.048*nod,
+        self.turn=damp(np.column_stack((-.103*body*np.maximum(abs(target),down)-.048*nod,
                                       .134*body*target+.29*posture,
                                       tilt-.014*nod))+body*phrasing,3.15,.88,.021)
         self.gaze=damp(np.column_stack((3.97*bearing,3.56*focus)),8.4,.95,1.65)

@@ -27,6 +27,11 @@ class Shot:
     grasp: dict | None = None
     direction: dict | None = None
 
+    @property
+    def coordinated_wear(self):
+        # Only the calibrated front portrait shares the shirt/glasses anchors.
+        return bool(self.direction and self.gesture == 1 and not self.portrait and self.mouth[2])
+
     def crop(self, box, interaction="", contact=(0., 0.)):
         def shift(p):
             return p[0]-box[0], p[1]-box[1], p[2], p[3]
@@ -344,6 +349,7 @@ uniform sampler2D depth_map, headMap;
 uniform vec3 ear;
 uniform float carry;
 uniform vec3 chest, cervical, framing;
+uniform bool coordinatedWear;
 uniform vec4 lag;
 uniform vec3 camera, turn, posture;
 uniform vec4 supportMove;
@@ -379,7 +385,7 @@ vec4 projectPoint(vec2 uv) {
         p=joint(p,mid,vec3(.16*turn.x,.21*turn.y,.32*turn.z+.22*cervical.z),1.);
         p.xy+=vec2(.56*chest.z,.18*chest.x);
     } else if (gesture>0) {
-        bool linked=(gesture>=12 && gesture<=15);
+        bool linked=coordinatedWear || (gesture>=12 && gesture<=15);
         float wave=sin(2.26*time);
         if (gesture==12) {
             // Both table contacts stay pinned. The moving forearm is a
@@ -604,7 +610,9 @@ FRAG = """
 #version 330
 uniform sampler2D scene, displayLayer, depth_map;
 uniform int gesture;
-uniform bool hasItem;
+uniform bool hasItem, splitActor;
+uniform sampler2D actorRoom;
+uniform vec3 framing;
 uniform vec3 camera;
 uniform sampler2DArray mouthAtlas, eyeAtlas;
 uniform vec4 lips, eyes;
@@ -711,6 +719,17 @@ void main() {
         vec2 uv=(px+vec2(98.,43.+(shutY-lid)*smoothstep(-18.,openY,q.y)))/vec2(200.,88.);
         vec3 shut=texture(eyeAtlas,vec3(uv,1.)).rgb;
         rgb=mix(rgb,shut,cover*eye*smoothstep(.01,.25,blink));
+    }
+    if (splitActor) {
+        // The foreground follows the articulated surface. The room is a
+        // separate plane in lens coordinates, never a sample of moving UVs.
+        vec2 view=gl_FragCoord.xy/vec2(textureSize(scene,0));
+        view.y=1.-view.y;
+        if (gesture==13 && framing.x>0.)
+            view=.5+(view-.5-.5*vec2(framing.y,-framing.z))/framing.x;
+        vec2 base=.5+(view-.5)*(1.-camera.z/2.1);
+        float coverage=texture(actorRoom,coords).a;
+        rgb=mix(texture(actorRoom,base).rgb, rgb, coverage);
     }
     if (hasItem) {
         // A rigid layer follows the dolly without inheriting body or facial motion.

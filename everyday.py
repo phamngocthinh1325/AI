@@ -141,6 +141,7 @@ uniform bool grasp;
 uniform vec4 aperture;
 uniform bool holdingItem;
 uniform vec3 gripLocal;
+uniform vec2 rimGrip;
 uniform bool planned;
 uniform vec2 anchor;
 uniform vec4 jointPose;
@@ -213,9 +214,23 @@ void main(){
         float thumb=smoothstep(959.,1020.,y+clamp(.86*(847.-x),-12.,43.));
         float fingers=(1.-thumb)*smoothstep(886.,1006.,x);
         float distal=max(0.,v.x-1067.);
-        float wrap=curl*mix(.78,1.04,gripLocal.z);
+        // The outer pads extend past the far edge of an upright object.
+        // A rounded bottle requires more curl than a flat display.
+        float bend=rimGrip.x>0. ? mix(.52,.35,smoothstep(1.74,1.87,rimGrip.x))
+                               : mix(.78,1.04,gripLocal.z);
+        float wrap=curl*bend;
         v.x-=distal*(1.-cos(wrap))*fingers;
         v.z=mix(-37.,24.,thumb)-distal*sin(wrap)*fingers*.44;
+        // Begin with the thumb opposed, then close at the metacarpal
+        // joint. Both rotations are local, with no scaling of the nail.
+        if (rimGrip.x > 0.) {
+            float angle=-rimGrip.x*(1.112-.112*curl);
+            vec2 kn=vec2(796.,1004.);
+            float hinge=smoothstep(693.,853.,x)*thumb;
+            v.xy=mix(v.xy,kn+rot(angle)*(v.xy-kn),hinge);
+            vec2 bridge=vec2(846.,940.);
+            v.xy=mix(v.xy,bridge+rot(rimGrip.y)*(v.xy-bridge),fingers);
+        }
     }
     vec3 arm=v-vec3(centre,0.);
     if(planned) arm.xy=rot(gripLocal.z)*arm.xy;
@@ -390,6 +405,7 @@ class TableStage:
         self.hand["aperture"] = aperture
         self.hand["holdingItem"] = getattr(self,"holding_item",False)
         self.hand["gripLocal"] = getattr(self,"grip_local",(0.,0.,0.))
+        self.hand["rimGrip"] = getattr(self,"rim_grip",(0.,0.))
         self.hand["planned"] = hasattr(self,"grip_local")
         self.hand["anchor"] = anchor
         self.hand["scale"] = s

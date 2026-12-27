@@ -211,8 +211,12 @@ def _wear_views(piece, group, title, options, warnings):
 def arrange(images,group,title,speech,size,options=None):
     from scenes import predict,presented
     from pickup import category, shot_for
-    kind=category(group,title)
     piece=isolate(images[0],predict)
+    if options:
+        from pickup import grasp_family
+        kind=grasp_family(group,title,piece)
+    else:
+        kind=category(group,title)
     layout=placement(group,title)
     floor=piece is not None and layout=="floor"
     if floor:
@@ -275,10 +279,15 @@ def arrange(images,group,title,speech,size,options=None):
         if wearing:
             picks.pop("table",None)
         # Do not make a phone the size of the host's torso in table mode.
-        if masked and kind in ("phone","watch","case","beauty") and not floor:
+        if masked and kind in ("phone","watch","case","beauty","bottle","compact") and not floor:
             from presentation import grounded
-            extent=(195,264) if kind=="phone" else (188,208)
+            extent=(195,264) if kind in ("phone","compact","bottle") else (188,208)
             picks["table"]=replace(desk,overlay=grounded(piece,288,919,extent,size))
+        # A tall, narrow object cannot balance upright on an open palm.
+        # Keep it supported on the desk between validated close-ups.
+        if masked and "palm" in picks and piece.height > 1.28*piece.width and usable!="headphones":
+            picks.pop("palm",None)
+            warnings=[w for w in warnings if not w.startswith("Sản phẩm được")]
         cuts=direction.cadence(cuts,speech,options["style"])
     if (options and grasp) or (not options and kind and masked):
         try:
@@ -425,6 +434,17 @@ def guide(camera,t,phase,action):
     # introduce angle-dependent offsets. No changes to speech or lip weights.
     p=camera.follow.sample(t)
     hand=p.pop("hand")
+    if camera.wearing:
+        # drive() has already timed the fingertip and set its pressure. Keep
+        # that exact contact clock, but let the neck, hair, clavicles and the
+        # arm's contact projection all see the same speech-conditioned pose.
+        p.pop("beat")
+        p["camera"]=(0., 0., .025 + .012*ease(phase))
+        for name,value in p.items():
+            camera.program[name]=value
+            if camera.arm and name in camera.arm.prog:
+                camera.arm.prog[name]=value
+        return
     if camera.direction and camera.gesture in (13,14):
         # The enhanced track has already included eye lead and head motion
         # before inferring neck and clavicle rotations. Do not apply them twice.

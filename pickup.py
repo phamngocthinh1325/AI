@@ -13,6 +13,8 @@ PROFILES = {
     # measured grasp proxy, extent, depth change, rotation about vertical axis
     "phone": ("plank", (265,530), .145, .33),
     "beauty": ("bottle", (237,484), .205, .17),
+    "bottle": ("bottle", (232,516), .155, .17),
+    "compact": ("box", (274,404), .127, .21),
     "watch": ("bar", (262,510), .17, .21),
     "case": ("box", (292,365), .145, .24),
     "handle": ("bar", (365,412), .085, .11),
@@ -32,6 +34,35 @@ def category(group,title):
     if group in ("accessory","tech") and re.search(r"\b(hộp|pin sạc|sạc dự phòng|ốp lưng)\b",s):
         return "case"
     return ""
+
+
+def grasp_family(group, title, piece):
+    """Map an uploaded object to a grip proxy, never to a new product identity.
+
+    A silhouette alone cannot distinguish a fridge from a charger. Require a
+    small-object cue as well, and defer all contact checks to plan_grasp.
+    """
+    if piece is None:
+        return ""
+    text = " ".join(title.casefold().split())
+    if group in {"furniture","appliance","shoes","top","bottom","outfit","headphones"}:
+        return ""
+    if re.search(r"\b(tủ|máy tính bảng|tablet|laptop|chân máy|giá đỡ|dây|kệ|tivi|máy in|balo|ba lô)\b", text):
+        return ""
+    if group == "bag":
+        return category(group, title)
+    h_over_w = piece.height / max(1, piece.width)
+    if re.search(r"\b(ốp|bao da|phone case|hộp|ví|pin sạc|sạc dự phòng|power bank|bộ sạc|charger|thẻ|hũ|lọ kem|bảng phấn|sổ tay)\b", text):
+        return "compact" if h_over_w >= 1.28 else "case"
+    if group in {"tech","accessory","other"} and re.search(
+            r"\b(điện thoại|smartphone|iphone|galaxy|phone|di động thông minh)\b", text):
+        return "phone"
+    if group in {"kitchen","beauty","food","sports","other","stationery"} and re.search(
+            r"\b(chai|lọ|bình nước|bình giữ nhiệt|tuýp|bottle|tumbler|tube|bình mực)\b", text):
+        return "bottle" if h_over_w > 1.1 else "case"
+    if group == "beauty" and re.search(r"\b(lược|cọ|kéo|gương|túi)\b", text):
+        return ""
+    return category(group,title)
 
 
 def geometry(piece,kind):
@@ -143,9 +174,21 @@ def plan_grasp(piece, kind, intensity="natural"):
     else:
         # Search for a continuous cross-section near a product-specific
         # target. Prefer aligned edges over the cap, strap or a thin corner.
-        target = {"phone": .58, "beauty": .56, "watch": .51, "case": .556}[kind]
+        target = {"phone": .58, "beauty": .56, "watch": .51, "case": .556,
+                  "bottle": .63, "compact": .59}[kind]
+        # Estimate printed or structured regions from local RGB edges inside
+        # the silhouette. This avoids specifying the position of any logo.
+        rgb = np.asarray(piece.convert("RGB").resize((160,200)), dtype="f4")
+        dx = np.abs(rgb[:,2:]-rgb[:,:-2]).max(2)
+        dy = np.abs(rgb[2:]-rgb[:-2]).max(2)
+        detail = np.zeros_like(support)
+        detail[1:-1,1:-1] = np.maximum(dx[1:-1],dy[:,1:-1]) > 29.
+        detail &= support
         best = None
-        for row in range(round(target*200)-15, round(target*200)+16):
+        slender = kind in ("phone","compact","beauty","bottle") and h/w >= 1.28
+        flat = kind in ("phone", "compact")
+        radius = (24 if flat else 33) if slender else 15
+        for row in range(round(target*200)-radius, round(target*200)+radius+1):
             band = support[row-12:row+13]
             if not band[:, 80].all():
                 continue
@@ -154,11 +197,24 @@ def plan_grasp(piece, kind, intensity="natural"):
             if hi-lo < 96 or band[:, lo:hi].mean() < .965:
                 continue
             fit = (hi-lo)/160. - 1.7*abs(row/200.-target)
-            if not best or fit > best[0]:
-                best = fit, row, lo, hi
+            # The thumb touches above the anchor in a side grip. Favor a
+            # continuous wall there, not a narrow cap, hole or flared rim.
+            high = round(200*(hi-lo)*w/(160*h)*.59)
+            start, end = (row-high,row+4) if slender else (row,row+high)
+            end = min(end,200)
+            near = support[max(0,start):end,lo+4:lo+18]
+            if slender and (start < 0 or near.mean() < .84):
+                continue
+            reach = (32 if flat else 47) if slender else 77
+            busy = detail[max(0,start):end,lo+10:lo+reach]
+            clutter = float(busy.mean()) if busy.size else 0.
+            location_cost = .60 if slender else 1.7
+            rank = (hi-lo)/160. - location_cost*abs(row/200.-target) - 3.7*clutter
+            if not best or rank > best[0]:
+                best = rank, fit, row, lo, hi, clutter
         if not best:
             return reject("Không tìm thấy hai cạnh đủ liền để kẹp.")
-        fit, row, lo, hi = best
+        _, fit, row, lo, hi, clutter = best
         pivot = row/200.
         span = w*(hi-lo)/160.
         scale = min(1., span/332., h/307.)
@@ -167,6 +223,14 @@ def plan_grasp(piece, kind, intensity="natural"):
         # Atlas-space offset of the thumb base from the selected local
         # midline. It is applied before perspective and wrist rotation.
         anchor = [(lo/160.-.5)*w/scale + 196., 0.]
+        plan["detail_fraction"] = round(clutter, 4)
+        if slender:
+            # Transform the whole wrist and fingers about the contact seam.
+            # Values are in the calibrated hand atlas, not product pixels.
+            taper = float(np.clip((h/span-1.28)/1.22,0.,1.))
+            anchor[0] -= 9. if flat else 3.
+            plan["rim"] = dict(thumb=(1.87 if flat else 1.71)+.035*taper,
+                               flex=.12+.06*taper, wrist=.02 if flat else .06)
     score = float(np.clip(.45*purity + .55*fit, 0., 1.))
     plan.update(confidence=round(score, 4), geometry=dict(
         width=w, height=h, pivot=pivot, scale=scale, anchor=anchor, span=span))
@@ -226,6 +290,8 @@ def _planned_pose(kind, geo, u, grasp):
     dx = -(x+286.)*(1.-advance)
     dy = (-69.*math.sin(math.pi*wrist) + (20.*(1.-enter)-43.*exit_))*strength
     flex = .58*roll + .126*(1.-wrist) + .18*(advance-wrist) + .056*lift
+    if "rim" in grasp:
+        flex -= .19 + .15*lift
     if kind == "handle":
         flex += .365
     return (x, y, w*z, h*z, pivot, yaw, roll, scale, dx, dy, flex, close, lift, *digits)
@@ -325,7 +391,11 @@ class Pickup:
         if self.grasp:
             if not self.grasp["accepted"] or self.grasp["kind"]!=self.kind:
                 raise ValueError("Chưa xác nhận được điểm cầm sản phẩm.")
-            self.rig.grip_local=(*self.grasp["geometry"]["anchor"],.96 if self.kind=="handle" else 0.)
+            rim=self.grasp.get("rim",{})
+            self.rig.grip_local=(*self.grasp["geometry"]["anchor"],
+                                 .96 if self.kind=="handle" else rim.get("wrist",0.))
+            if rim:
+                self.rig.rim_grip=(rim["thumb"],rim["flex"])
         ctx=cam.ctx
         self.obj=ctx.texture(shot.overlay.size,4,shot.overlay.tobytes())
         self.obj.repeat_x=self.obj.repeat_y=False
