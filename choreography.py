@@ -199,6 +199,8 @@ class Choreography:
             closing=index==len(shots)-1 and index>0
             hand_allowed=opt["interaction"]!="none" and not closing
             aim={1:-.32,12:.13,13:-.31,14:1.}[shot.gesture]
+            if shot.gesture==12 and shot.grasp:
+                aim=-.46
             words=[(u,v,w) for u,v,w in speech.words if a<=(u+v)*.5<b]
             candidates=[]
             if closing:
@@ -288,6 +290,11 @@ class Choreography:
                 if not rect:
                     continue
                 cx=(rect[0]+rect[2])*.5/parent.overlay.width
+                if parent.grasp:
+                    # The stored overlay is now the source, not the screen layout.
+                    from phone_grip import pose
+                    shape=parent.grasp["geometry"]
+                    cx=pose((shape["width"],shape["height"],.5),0.,parent.grasp,wide=True)[0]/720.
                 eye_x=parent.landmarks(parent.eyes)[0]/720.
                 side=float(np.clip((cx-eye_x)*2.,-.82,.82))
                 # Eyes acquire the target before the cut. Settle after the

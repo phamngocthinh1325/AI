@@ -34,10 +34,15 @@ def parse(form, presentation):
 def casting(options, piece, kind, images, speech, picks, warnings):
     """Reject ambiguous silhouettes before building any lift or palm shot."""
     from pickup import plan_grasp
+    from phone_grip import fit, is_wrap
     from presentation import isolate
     from scenes import predict
     policy=options["interaction"]
-    plan=plan_grasp(piece,kind,options["intensity"])
+    def choose(view):
+        if kind=="phone":
+            return fit(view,options["intensity"])
+        return plan_grasp(view,kind,options["intensity"])
+    plan=choose(piece)
     selected=piece
     # Only substitute a second view if the first has an unreliable silhouette.
     # Keep its actual colours and orientation. Never extrapolate the back.
@@ -45,7 +50,7 @@ def casting(options, piece, kind, images, speech, picks, warnings):
     if kind and policy not in ("table","none"):
         for image in images[1:]:
             other=isolate(image,predict)
-            proposal=plan_grasp(other,kind,options["intensity"])
+            proposal=choose(other)
             views.append(proposal["confidence"])
             if not plan["accepted"] and proposal["accepted"]:
                 selected,plan=other,proposal
@@ -53,7 +58,7 @@ def casting(options, piece, kind, images, speech, picks, warnings):
               view_scores=views,source_views=len(images),decision="")
     text=" ".join(w for _,_,w in speech.words)
     wants=policy in ("hold","demonstrate") or (
-        policy=="auto" and (options["style"]=="demonstration" or
+        policy=="auto" and (is_wrap(plan) or options["style"]=="demonstration" or
                             bool(MANIPULATE.search(text))))
     enabled=plan["accepted"] and wants and speech.duration>=7.6
     if policy in ("none","table"):
@@ -70,6 +75,8 @@ def casting(options, piece, kind, images, speech, picks, warnings):
                 del picks[key]
     elif enabled:
         msg=plan["reason"]+" Nhấc và giữ trên tay." if policy=="hold" else plan["reason"]+" Nhấc, xoay nhẹ và đặt xuống."
+        if is_wrap(plan):
+            msg=plan["reason"]+(" Giữ ổn định." if policy=="hold" else " Nâng và nghiêng nhẹ theo lời đọc.")
         if len(images)==1:
             msg+=" Chỉ thấy một mặt, giới hạn góc xoay."
     elif "listen" in picks and policy!="hold":
@@ -134,7 +141,16 @@ def check_lift(shot, plan):
         camera.load(shot)
         item=Pickup(camera,replace(shot,grasp=plan))
         lowest=1.
-        for phase in (.295,.35,.413,.449,.51,.56,.622,.711,.747):
+        from phone_grip import is_wrap
+        probes=(.295,.35,.413,.449,.51,.56,.622,.711,.747)
+        if is_wrap(plan):
+            host=replace(shot,gesture=12,grasp=dict(plan,cut=[0.,1.]))
+            wide=Pickup(camera,host)
+            for phase,beat in ((-.5,0.),(0.,1.),(1.,.35),(1.6,0.)):
+                if wide.draw(phase,beat)[3]<.85:
+                    raise ValueError("Điện thoại bị che ở cảnh nhân vật.")
+            probes=(0.,.12,*probes,.86,1.)
+        for phase in probes:
             _,front,rear,visible,lift=item.draw(phase)
             lowest=min(visible,lowest)
             if lift>.01 and (min(front,rear)<3. or visible<.60):
@@ -146,5 +162,5 @@ def check_lift(shot, plan):
 
 def annotate(shots,labels,meta,grasp):
     return [replace(s,direction=dict(meta,angle=label,closing=i==len(shots)-1 and i>0),
-                    grasp=grasp if s.pickup else None)
+                    grasp=grasp if s.pickup else s.grasp)
             for i,(s,label) in enumerate(zip(shots,labels))]

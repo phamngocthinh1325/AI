@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 from everyday import TableStage, QUAD, pulse, interval
 from motion import Shot
+import phone_grip
 from reach_model import POINTS, trajectory
 
 PROFILES = {
@@ -93,9 +94,11 @@ def geometry(piece,kind):
     return w,h,.5
 
 
-def shot_for(piece,kind):
+def shot_for(piece,kind,grasp=None):
     if not geometry(piece,kind):
         return None
+    if phone_grip.is_wrap(grasp):
+        return Shot(phone_grip.backdrop(),overlay=piece,pickup=kind)
     trajectory(PROFILES[kind][0])
     with Image.open(Path(__file__).with_name("assets")/"minh_desk.png") as im:
         return Shot(im.convert("RGB"),overlay=piece, pickup=kind)
@@ -264,6 +267,8 @@ _BINOM = np.array([math.comb(len(POINTS)-1, int(i)) for i in _ORDER], float)
 def _planned_pose(kind, geo, u, grasp):
     if not grasp["accepted"] or kind != grasp["kind"]:
         raise ValueError("Không thể dựng với điểm cầm chưa xác nhận.")
+    if phone_grip.is_wrap(grasp):
+        return phone_grip.pose(geo, u, grasp)
     w, h, _ = geo
     shape, p = grasp["geometry"], grasp["phases"]
     pivot = shape["pivot"]
@@ -329,7 +334,7 @@ uniform sampler2D desk, product, skin, handDepth;
 uniform vec4 box;
 uniform vec4 orient;
 uniform float contact;
-uniform bool diagnostic, planned;
+uniform bool diagnostic, planned, handheld, host;
 in vec2 st;
 out vec4 color;
 void main(){
@@ -348,13 +353,26 @@ void main(){
     float nearSide=smoothstep(-3.,3.,handZ-z);
     float front=hand.a*nearSide;
     if(diagnostic){
+        // The bottom row is below the device in both calibrated views.
+        // Check all five pads just outside the projected rails, not just
+        // aggregate coverage (which can pass with an absent thumb).
+        if(handheld && gl_FragCoord.y<1. && gl_FragCoord.x<5.){
+            int i=int(gl_FragCoord.x);
+            float pads[5]=float[5](1.31,1.01,.73,.50,1.04);
+            vec2 at=vec2((i==4?.529:-.529)*box.z,.5*box.w-pads[i]*box.z);
+            vec2 xy=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*
+                    vec2(at.x*cos(yaw),at.y)/(1.-at.x*sin(yaw)/2100.)+box.xy;
+            vec2 sampleUV=vec2(xy.x/720.,1.-xy.y/1280.);
+            color=vec4(textureLod(skin,sampleUV,0.).a);
+            return;
+        }
         color=vec4(item.a,item.a*front,item.a*hand.a*(1.-nearSide),item.a*(1.-front));
         return;
     }
     vec3 rgb=texture(desk,vec2(st.x,1.-st.y)).rgb;
     vec2 shadow=(p-vec2(box.x+7.+lift*35.,920.+lift*16.))/vec2(box.z*.46,12.+lift*51.);
-    rgb*=1.-(.34-.235*lift)*exp(-dot(shadow,shadow));
-    if(planned){
+    if(!handheld) rgb*=1.-(.34-.235*lift)*exp(-dot(shadow,shadow));
+    if(planned && !handheld){
         // A tight footprint at rest, followed by a softer penumbra at
         // maximum elevation. Their centres use the table coordinate system.
         vec2 foot=(p-vec2(box.x,921.))/vec2(box.z*.38,4.);
@@ -363,7 +381,7 @@ void main(){
         rgb*=1.-.19*exp(-dot(far,far))/(1.+lift);
     }
     float shade=textureLod(skin,st+vec2(-.019,.041),5.).a;
-    rgb*=1.-.12*shade;
+    if(!handheld) rgb*=1.-.12*shade;
     float ao=textureLod(skin,st+vec2(-.008,.008),3.1).a;
     if(planned){
         // Contact shadow from the thumb only. The depth texture is sampled
@@ -373,6 +391,12 @@ void main(){
         float penumbra=textureLod(skin,site,3.25).a;
         item.rgb*=1.-contact*penumbra*.20*smoothstep(-3.,3.,blocker-z);
     }else item.rgb*=1.-contact*ao*.13*nearSide;
+    if(host){
+        // Premultiplied coverage over the live presenter framebuffer.
+        float alpha=hand.a*mix(1.,nearSide,item.a);
+        color=vec4(mix(item.rgb*item.a,hand.rgb,alpha),mix(item.a,1.,alpha));
+        return;
+    }
     rgb=mix(rgb,item.rgb,item.a);
     rgb=mix(rgb,hand.rgb,hand.a*mix(1.,nearSide,item.a));
     color=vec4(rgb,1.);
@@ -382,15 +406,18 @@ void main(){
 
 class Pickup:
     def __init__(self,cam,shot):
-        self.kind=shot.pickup
+        self.grasp=shot.grasp
+        self.wrap=phone_grip.is_wrap(self.grasp)
+        self.host=self.wrap and shot.gesture==12
+        self.kind="phone" if self.host else shot.pickup
         self.cam=cam
         self.geo=geometry(shot.overlay,self.kind)
-        self.rig=TableStage(cam)
-        self.rig.holding_item=True
-        self.grasp=getattr(shot, "grasp", None)
-        if self.grasp:
-            if not self.grasp["accepted"] or self.grasp["kind"]!=self.kind:
-                raise ValueError("Chưa xác nhận được điểm cầm sản phẩm.")
+        if self.grasp and (not self.grasp["accepted"] or self.grasp["kind"]!=self.kind):
+            raise ValueError("Chưa xác nhận được điểm cầm sản phẩm.")
+        self.rig=phone_grip.PhoneHand(cam,self.host) if self.wrap else TableStage(cam)
+        if not self.wrap:
+            self.rig.holding_item=True
+        if self.grasp and not self.wrap:
             rim=self.grasp.get("rim",{})
             self.rig.grip_local=(*self.grasp["geometry"]["anchor"],
                                  .96 if self.kind=="handle" else rim.get("wrist",0.))
@@ -402,18 +429,28 @@ class Pickup:
         self.obj.build_mipmaps()
         self.pass_=ctx.program(vertex_shader=QUAD,fragment_shader=COMPOSE)
         self.screen=ctx.vertex_array(self.pass_,[])
-        self.check=ctx.simple_framebuffer((90,160),components=4)
+        self.pass_["handheld"]=self.wrap
+        self.pass_["host"]=self.host
+        self.check=ctx.simple_framebuffer((180,320) if self.host else (90,160),components=4)
         for name,slot in (("desk",0),("product",1),("skin",2),("handDepth",3)):
             self.pass_[name]=slot
 
-    def draw(self,f):
+    def draw(self,f,beat=0.):
         import moderngl as gl
-        x,y,w,h,pivot,yaw,roll,s,dx,dy,flex,close,lift,*digits=pose(self.kind,self.geo,f,self.grasp)
+        if self.host:
+            start,end=self.grasp["cut"]
+            tr=phone_grip.pose(self.geo,(f-start)/(end-start),self.grasp,wide=True,beat=beat)
+        else:
+            tr=pose(self.kind,self.geo,f,self.grasp)
+        x,y,w,h,pivot,yaw,roll,s,dx,dy,flex,close,lift,*digits=tr
         # The handle passes between the curled fingertips and thumb, above
         # the palm's centre. Rotate this offset together with the object.
         offset = 88*s if self.kind=="handle" and not self.grasp else 0.
         grip = (x-offset*math.sin(roll),y+offset*math.cos(roll))
-        self.rig.draw_hand(True,grip,s,(dx,dy),(close,yaw,roll,flex),close,tuple(digits))
+        if self.wrap:
+            self.rig.draw((x,y,w,h),yaw,roll,flex,digits)
+        else:
+            self.rig.draw_hand(True,grip,s,(dx,dy),(close,yaw,roll,flex),close,tuple(digits))
         self.cam.ctx.enable_only(0)
         for i,tex in enumerate((self.cam.rgb,self.obj,self.rig.limb,self.rig.depth)):
             tex.use(i)
@@ -425,11 +462,21 @@ class Pickup:
         self.check.use()
         self.screen.render(vertices=3)
         buf=np.frombuffer(self.check.read(components=4),np.uint8).reshape(-1,4)
+        if self.wrap:
+            if buf[:5,0].min()<128:
+                raise ValueError("Ngón tay không bám đúng hai cạnh điện thoại. Hãy chọn ảnh thẳng máy.")
+            buf=buf[5:]
         area,front,back,visible=buf.sum(0)/255.
         if area<26 or visible<area*.37 or (lift>.001 and min(front,back)<2):
             raise ValueError("Mất tiếp xúc hoặc che quá nhiều sản phẩm. Hãy chọn ảnh rõ cạnh hoặc chế độ liền cảnh.")
         self.cam.fbo.use()
         self.pass_["diagnostic"]=False
+        if self.host:
+            self.cam.ctx.enable_only(gl.BLEND)
+            self.cam.ctx.blend_func=gl.ONE,gl.ONE_MINUS_SRC_ALPHA
         self.screen.render(vertices=3)
+        if self.host:
+            for slot,tex in enumerate((self.cam.rgb,self.cam.depth,self.cam.mouth,self.cam.eyes)):
+                tex.use(slot)
         self.cam.ctx.enable_only(gl.DEPTH_TEST)
         return [float(v) for v in (area,front,back,visible/area,lift)]

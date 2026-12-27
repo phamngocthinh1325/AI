@@ -105,6 +105,9 @@ def _dissolve(before, after):
         return False
     # A worn product and its packshot have different positions and scales.
     # A double exposure duplicates the print or puts a logo across the face.
+    from phone_grip import is_wrap
+    if is_wrap(before.grasp) or is_wrap(after.grasp):
+        return False
     angles = {(shot.direction or {}).get("angle") for shot in (before, after)}
     return not (angles & {"listen", "adjust", "portrait"} and angles & {"photo", "detail"})
 
@@ -166,7 +169,8 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                     hit=max(start+.86*speed,min(event,end-1.57*speed))
                     action=Action(hit,min(end-.80*speed,hit+1.15),.71*speed,.72*speed)
                 cam.load(shots[shot], action)
-                if shots[shot].pickup:
+                pickup=None
+                if shots[shot].pickup or (shots[shot].gesture==12 and shots[shot].grasp):
                     from pickup import Pickup
                     pickup=Pickup(cam,shots[shot])
                 if shots[shot].portrait=="minh":
@@ -198,6 +202,8 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                     measures.append(observation)
             elif shots[shot].gesture==12:
                 continuous.draw(t,lips,expression)
+                if pickup is not None:
+                    pickup.draw(t, cam.program["beat"].value)
             elif shots[shot].portrait=="minh":
                 take = "photo" if shot==0 and cuts[1]>=1.45 else "return"
                 studio.draw(take,t-cuts[shot],lips,expression,reach,

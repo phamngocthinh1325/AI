@@ -359,8 +359,13 @@ class Camera:
             self.arm.prog["coordinatedWear"] = self.wearing
         self.gesture = shot.gesture
         self.program["gesture"] = shot.gesture
-        self.program["hasItem"] = shot.overlay is not None
-        if shot.overlay is not None:
+        # A supported phone is drawn in the hand pass after the presenter.
+        # Neither the studio layer nor the free arm should reuse its matte.
+        handheld = self.gesture == 12 and bool(shot.grasp)
+        self.program["hasItem"] = shot.overlay is not None and not handheld
+        if handheld:
+            self.layer.write(bytes(self.size[0]*self.size[1]*4))
+        elif shot.overlay is not None:
             overlay = shot.overlay if shot.overlay.size==self.size else shot.overlay.resize(self.size,Image.Resampling.LANCZOS)
             self.layer.write(overlay.tobytes())
         self.layer.use(6)

@@ -211,10 +211,16 @@ def _wear_views(piece, group, title, options, warnings):
 def arrange(images,group,title,speech,size,options=None):
     from scenes import predict,presented
     from pickup import category, shot_for
+    import phone_grip
+    grasp=None
     piece=isolate(images[0],predict)
     if options:
         from pickup import grasp_family
         kind=grasp_family(group,title,piece)
+        # A missing matte on the cover shot should not discard a valid
+        # second view. Use the title to decide whether to look for it.
+        if piece is None and len(images)>1 and grasp_family(group,title,images[0])=="phone":
+            kind="phone"
     else:
         kind=category(group,title)
     layout=placement(group,title)
@@ -291,7 +297,9 @@ def arrange(images,group,title,speech,size,options=None):
         cuts=direction.cadence(cuts,speech,options["style"])
     if (options and grasp) or (not options and kind and masked):
         try:
-            take=shot_for(chosen,kind)
+            take=shot_for(chosen,kind,grasp)
+            if phone_grip.is_wrap(grasp):
+                host=phone_grip.host_plate(desk.image)
             if options and take is not None:
                 meta["visibility_preview"]=direction.check_lift(take,grasp)
         except (ValueError,OSError,KeyError):
@@ -328,6 +336,11 @@ def arrange(images,group,title,speech,size,options=None):
             slot=len(prefix)
             cuts=[*prefix,start,end,*suffix]
             picks["pickup"]=take
+            if phone_grip.is_wrap(grasp):
+                phone_grip.time_grip(grasp,speech.words,start,end,speech)
+                picks.pop("palm",None)
+                picks["table"]=replace(desk,image=host,overlay=chosen,grasp=grasp)
+                warnings=[w for w in warnings if not w.startswith("Khó tách nền.")]
             warnings=[w for w in warnings if not w.startswith(("Dùng cảnh bàn","Sản phẩm được"))]
             warnings.append("Cận cảnh dùng lưới tay mẫu và góc xoay giới hạn từ ảnh gốc. Kiểm tra ngón tay, tỷ lệ và viền.")
     sequence=[]
@@ -395,6 +408,8 @@ def arrange(images,group,title,speech,size,options=None):
         if key=="photo":
             nphoto+=1
         sequence.append(item)
+        if key=="table" and phone_grip.is_wrap(item.grasp):
+            key="handheld"
         labels.append("floor" if key=="table" and floor else key)
     if nphoto<len(photos)-1:
         warnings.append("Lời thoại ngắn nên chưa dùng hết góc chụp tải lên.")
