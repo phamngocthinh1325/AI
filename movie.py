@@ -201,7 +201,8 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                 if measures is not None and i>=start_frame:
                     measures.append(observation)
             elif shots[shot].gesture==12:
-                continuous.draw(t,lips,expression)
+                left=bool((shots[shot].grasp or {}).get("left"))
+                continuous.draw(t,lips,expression,free_hand=not left)
                 if pickup is not None:
                     pickup.draw(t, cam.program["beat"].value)
             elif shots[shot].portrait=="minh":

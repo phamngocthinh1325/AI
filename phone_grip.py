@@ -166,6 +166,7 @@ out vec2 coord;
 out float shade, seam;
 uniform vec4 box, curl;
 uniform vec2 elbow;
+uniform float handed;
 uniform vec3 angles;
 uniform bool wide;
 mat2 spin(float a) {
@@ -190,6 +191,10 @@ void main() {
     float depth=mix(-.095,.048,max(thumb,tips));
     depth+=.027*load+.01*angles.z*thumb;
     p.x+=.009*load-.008*thumb*angles.z;
+    // Follow the rail in a listening pose, including the pad depth
+    // foreshortening. At small inspection angles the old pose is unchanged.
+    float nearEar=wide?smoothstep(.17,.56,angles.x):0.;
+    p.x+=nearEar*(.061*pads.w+.022*pads.z);
     p.y+=.005*dot(pads,curl*vec4(1.,-.7,.55,-.5))+.016*thumb*angles.z;
     // The close view exits the frame at the lower right. Continue the
     // wrist tangentially, without scaling the fingers or the device.
@@ -197,7 +202,7 @@ void main() {
         float tail=max(0.,p.y-.43);
         p+=vec2(.60,.86)*tail*tail*3.;
     }
-    vec3 arm=vec3(p*box.z+vec2(0.,.5*box.w),depth*box.z);
+    vec3 arm=vec3(vec2(handed*p.x,p.y)*box.z+vec2(0.,.5*box.w),depth*box.z);
     arm.xz=spin(angles.x)*arm.xz;
     arm.xy=spin(angles.y)*arm.xy;
     vec2 screen=box.xy+arm.xy/(1.-arm.z/2100.);
@@ -206,14 +211,14 @@ void main() {
         // Transport the wrist to the elbow. Use the normal to the
         // projected bone, rather than scaling a rectangular forearm.
         float t=clamp((row-.36)/1.44,0.,1.);
-        vec3 wrist=vec3(.045*box.z,.5*box.w+.36*box.z,-.095*box.z);
+        vec3 wrist=vec3(handed*.045*box.z,.5*box.w+.36*box.z,-.095*box.z);
         wrist.xz=spin(angles.x)*wrist.xz;
         wrist.xy=spin(angles.y)*wrist.xy;
         vec2 origin=box.xy+wrist.xy/(1.-wrist.z/2100.);
         vec2 dir=normalize(elbow-origin);
         vec2 normal=vec2(dir.y,-dir.x);
-        float side=p.x-mix(.045,-.005,t);
-        float width=mix(box.z,84.,t);
+        float side=handed*(p.x-mix(.045,-.005,t));
+        float width=mix(box.z,84.,t)+nearEar*11.*sin(t*3.14159);
         vec2 centre=mix(origin,elbow,t);
         vec2 axis=normalize(mix(spin(angles.y)*vec2(1.,0.),normal,smoothstep(.0,.65,t)));
         screen=mix(screen,centre+axis*width*side,smoothstep(.23,.53,row));
@@ -240,7 +245,7 @@ void main(){
 
 
 class PhoneHand:
-    def __init__(self, cam, wide):
+    def __init__(self, cam, wide, left=False):
         import moderngl as gl
         self.ctx = ctx = cam.ctx
         dims, raw = atlas(wide)
@@ -255,7 +260,8 @@ class PhoneHand:
             tex.repeat_x = tex.repeat_y = False
         self.program = ctx.program(vertex_shader=VERTEX, fragment_shader=FRAGMENT)
         self.program["wide"] = wide
-        self.program["elbow"] = ELBOW
+        self.program["handed"] = -1. if left else 1.
+        self.program["elbow"] = (441.,769.) if left else ELBOW
         self.program["atlas"] = 9
         self.mesh = ctx.vertex_array(self.program, [(cam.vertices, "2f", "uv")], cam.indices)
 

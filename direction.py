@@ -44,6 +44,7 @@ def casting(options, piece, kind, images, speech, picks, warnings):
         return plan_grasp(view,kind,options["intensity"])
     plan=choose(piece)
     selected=piece
+    candidates=[(piece,plan)]
     # Only substitute a second view if the first has an unreliable silhouette.
     # Keep its actual colours and orientation. Never extrapolate the back.
     views=[plan["confidence"]]
@@ -51,6 +52,7 @@ def casting(options, piece, kind, images, speech, picks, warnings):
         for image in images[1:]:
             other=isolate(image,predict)
             proposal=choose(other)
+            candidates.append((other,proposal))
             views.append(proposal["confidence"])
             if not plan["accepted"] and proposal["accepted"]:
                 selected,plan=other,proposal
@@ -77,6 +79,12 @@ def casting(options, piece, kind, images, speech, picks, warnings):
         msg=plan["reason"]+" Nhấc và giữ trên tay." if policy=="hold" else plan["reason"]+" Nhấc, xoay nhẹ và đặt xuống."
         if is_wrap(plan):
             msg=plan["reason"]+(" Giữ ổn định." if policy=="hold" else " Nâng và nghiêng nhẹ theo lời đọc.")
+            if policy!="hold":
+                import phone_actions
+                pick=phone_actions.choose(candidates,speech,warnings)
+                if pick:
+                    selected,plan=pick
+                    meta["confidence"]=plan["confidence"]
         if len(images)==1:
             msg+=" Chỉ thấy một mặt, giới hạn góc xoay."
     elif "listen" in picks and policy!="hold":
@@ -144,11 +152,22 @@ def check_lift(shot, plan):
         from phone_grip import is_wrap
         probes=(.295,.35,.413,.449,.51,.56,.622,.711,.747)
         if is_wrap(plan):
-            host=replace(shot,gesture=12,grasp=dict(plan,cut=[0.,1.]))
-            wide=Pickup(camera,host)
-            for phase,beat in ((-.5,0.),(0.,1.),(1.,.35),(1.6,0.)):
-                if wide.draw(phase,beat)[3]<.85:
-                    raise ValueError("Điện thoại bị che ở cảnh nhân vật.")
+            event=plan.get("event",{})
+            start,end=plan.get("cut",[0.,1.])
+            for left in ([False,True] if event.get("action")=="transfer" else [False]):
+                host=replace(shot,gesture=12,grasp=dict(plan,cut=[start,end],left=left))
+                wide=Pickup(camera,host)
+                times=[(end+.35,0.),(end+.65,1.)] if left else [(start-.5,0.),(start,1.)]
+                if not event:
+                    times.extend([(end,.35),(end+.6,0.)])
+                elif event["action"]=="ear":
+                    times.extend((event["anchor"]+dt,.4) for dt in (.28,.48,.72,1.1))
+                for phase,beat in times:
+                    if wide.draw(phase,beat)[3]<.85:
+                        raise ValueError("Điện thoại bị che ở cảnh nhân vật.")
+            if event and event["action"]!="ear":
+                probes+=tuple((event["anchor"]+dt-start)/(end-start)
+                              for dt in (-.32,.05,.28,.52,.77,1.13))
             probes=(0.,.12,*probes,.86,1.)
         for phase in probes:
             _,front,rear,visible,lift=item.draw(phase)

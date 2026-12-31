@@ -268,7 +268,13 @@ def _planned_pose(kind, geo, u, grasp):
     if not grasp["accepted"] or kind != grasp["kind"]:
         raise ValueError("Không thể dựng với điểm cầm chưa xác nhận.")
     if phone_grip.is_wrap(grasp):
-        return phone_grip.pose(geo, u, grasp)
+        tr=phone_grip.pose(geo,u,grasp)
+        if grasp.get("event") and "anchor" in grasp["event"]:
+            import phone_actions
+            start,end=grasp["cut"]
+            t=start+u*(end-start)-grasp["event"]["anchor"]
+            tr=phone_actions.adjust(tr,grasp["event"],t,False)
+        return tr
     w, h, _ = geo
     shape, p = grasp["geometry"], grasp["phases"]
     pivot = shape["pivot"]
@@ -335,6 +341,8 @@ uniform vec4 box;
 uniform vec4 orient;
 uniform float contact;
 uniform bool diagnostic, planned, handheld, host;
+uniform float handed, passing;
+uniform vec2 touch;
 in vec2 st;
 out vec4 color;
 void main(){
@@ -356,14 +364,35 @@ void main(){
         // The bottom row is below the device in both calibrated views.
         // Check all five pads just outside the projected rails, not just
         // aggregate coverage (which can pass with an absent thumb).
-        if(handheld && gl_FragCoord.y<1. && gl_FragCoord.x<5.){
-            int i=int(gl_FragCoord.x);
+        if(handheld && gl_FragCoord.y<1. && gl_FragCoord.x<6.){
+            int i=min(4,int(gl_FragCoord.x));
             float pads[5]=float[5](1.31,1.01,.73,.50,1.04);
             vec2 at=vec2((i==4?.529:-.529)*box.z,.5*box.w-pads[i]*box.z);
+            if(host && i==3) at.x=-.567*box.z;
+            at.x*=handed;
+            if(passing!=0.) {
+                // The four distal fingers wrap behind the opaque phone.
+                // Probe the visible load-bearing thumb along the outer rim.
+                at=vec2(.512*passing*box.z,.5*box.w-(.85-.132*passing+.025*i)*box.z);
+            }
+            bool glass=gl_FragCoord.x>=5.;
+            if(glass) at=(touch-.5)*box.zw;
             vec2 xy=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*
                     vec2(at.x*cos(yaw),at.y)/(1.-at.x*sin(yaw)/2100.)+box.xy;
             vec2 sampleUV=vec2(xy.x/720.,1.-xy.y/1280.);
-            color=vec4(textureLod(skin,sampleUV,0.).a);
+            // Integrate a small pad footprint, including the antialiased
+            // contour where an arriving finger crosses the holding hand.
+            vec2 dUV=vec2(.009*box.z/720.,.009*box.z/1280.);
+            float pad=textureLod(skin,sampleUV,0.).a;
+            for(int j=0;j<4;j++){
+                vec2 d=vec2(j<2?-1.:1.,j%2==0?-1.:1.);
+                pad+=textureLod(skin,sampleUV+d*dUV,0.).a;
+            }
+            if(glass && touch.x>0.){
+                float fingerZ=(.5-textureLod(handDepth,sampleUV,0.).r)*1000.;
+                if(fingerZ<=at.x*sin(yaw)) pad=0.;
+            }
+            color=vec4(.2*pad);
             return;
         }
         color=vec4(item.a,item.a*front,item.a*hand.a*(1.-nearSide),item.a*(1.-front));
@@ -414,7 +443,16 @@ class Pickup:
         self.geo=geometry(shot.overlay,self.kind)
         if self.grasp and (not self.grasp["accepted"] or self.grasp["kind"]!=self.kind):
             raise ValueError("Chưa xác nhận được điểm cầm sản phẩm.")
-        self.rig=phone_grip.PhoneHand(cam,self.host) if self.wrap else TableStage(cam)
+        self.left=self.host and bool(self.grasp.get("left"))
+        self.rig=phone_grip.PhoneHand(cam,self.host,self.left) if self.wrap else TableStage(cam)
+        self.event=self.grasp.get("event") if self.wrap else None
+        self.extra=self.tracker=None
+        if self.event and "anchor" in self.event:
+            import phone_actions
+            if self.host and self.event["action"]=="ear" and shot.portrait=="table":
+                self.tracker=phone_actions.EarAnchor(cam)
+            if not self.host and self.event["action"] in ("transfer","swipe"):
+                self.extra=phone_actions.ActionHands(cam,self.event)
         if not self.wrap:
             self.rig.holding_item=True
         if self.grasp and not self.wrap:
@@ -431,6 +469,9 @@ class Pickup:
         self.screen=ctx.vertex_array(self.pass_,[])
         self.pass_["handheld"]=self.wrap
         self.pass_["host"]=self.host
+        self.pass_["handed"]=-1. if self.left else 1.
+        self.pass_["passing"]=0.
+        self.pass_["touch"]=(0.,0.)
         self.check=ctx.simple_framebuffer((180,320) if self.host else (90,160),components=4)
         for name,slot in (("desk",0),("product",1),("skin",2),("handDepth",3)):
             self.pass_[name]=slot
@@ -442,13 +483,28 @@ class Pickup:
             tr=phone_grip.pose(self.geo,(f-start)/(end-start),self.grasp,wide=True,beat=beat)
         else:
             tr=pose(self.kind,self.geo,f,self.grasp)
+        if self.event and "anchor" in self.event:
+            import phone_actions
+            start,end=self.grasp["cut"]
+            t=(f if self.host else start+f*(end-start))-self.event["anchor"]
+            if self.host:
+                ear=self.tracker.sample() if self.tracker and -.14<t<2.45 else None
+                tr=phone_actions.adjust(tr,self.event,t,True,ear)
         x,y,w,h,pivot,yaw,roll,s,dx,dy,flex,close,lift,*digits=tr
         # The handle passes between the curled fingertips and thumb, above
         # the palm's centre. Rotate this offset together with the object.
         offset = 88*s if self.kind=="handle" and not self.grasp else 0.
         grip = (x-offset*math.sin(roll),y+offset*math.cos(roll))
         if self.wrap:
-            self.rig.draw((x,y,w,h),yaw,roll,flex,digits)
+            if self.extra and self.event["action"]=="transfer":
+                self.pass_["passing"]=1. if t<=.23 else -1.
+            else:
+                self.rig.draw((x,y,w,h),yaw,roll,flex,digits)
+            if self.extra:
+                self.extra.draw(self.rig,tr,t)
+                if self.event["action"]=="swipe":
+                    touch=phone_actions.swipe(t,self.event["vector"])[:2] if .12<=t<=.79 else (0.,0.)
+                    self.pass_["touch"]=touch
         else:
             self.rig.draw_hand(True,grip,s,(dx,dy),(close,yaw,roll,flex),close,tuple(digits))
         self.cam.ctx.enable_only(0)
@@ -465,7 +521,9 @@ class Pickup:
         if self.wrap:
             if buf[:5,0].min()<128:
                 raise ValueError("Ngón tay không bám đúng hai cạnh điện thoại. Hãy chọn ảnh thẳng máy.")
-            buf=buf[5:]
+            if self.extra and self.event["action"]=="swipe" and .12<=t<=.79 and buf[5,0]<128:
+                raise ValueError("Đầu ngón trỏ chưa chạm vùng màn hình.")
+            buf=buf[6:]
         area,front,back,visible=buf.sum(0)/255.
         if area<26 or visible<area*.37 or (lift>.001 and min(front,back)<2):
             raise ValueError("Mất tiếp xúc hoặc che quá nhiều sản phẩm. Hãy chọn ảnh rõ cạnh hoặc chế độ liền cảnh.")

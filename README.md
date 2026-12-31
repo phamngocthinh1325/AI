@@ -6,7 +6,7 @@
 
 Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **Chuyển động → Nâng cao** để điều chỉnh phong cách, mức cử chỉ và cách tương tác với sản phẩm. Tiêu chuẩn vẫn được chọn mặc định. Khi không xác nhận được điểm cầm, Linh chuyển sang cảnh bàn và ảnh gốc. Cinematic AI chưa khả dụng trên cấu hình đã thử.
 
-[Cầm điện thoại bằng một tay](HANDHELD_PHONE.md) trong cảnh nói và cảnh cận. Chọn **Nhiều góc · Dùng thử → Nâng cao**, nhập tên có chữ “điện thoại”, tải một ảnh thẳng thấy hai cạnh và đáy máy. Dùng lời dài ít nhất 7,6 giây. Chọn **Cầm trên tay** để giữ ổn định hoặc **Minh họa cách dùng** để nghiêng theo lời đọc. Tư thế 2.5D này không mô phỏng thao tác vuốt hay đổi tay.
+[Cầm điện thoại bằng một tay](HANDHELD_PHONE.md) trong cảnh nói và cảnh cận. Chọn **Nhiều góc · Dùng thử → Nâng cao**, nhập tên có chữ “điện thoại”, tải một ảnh thẳng thấy hai cạnh và đáy máy. Dùng lời dài ít nhất 7,6 giây. Chọn **Cầm trên tay** để giữ ổn định hoặc **Minh họa cách dùng** để [đổi tay, vuốt màn hình hoặc đưa máy lên tai](PHONE_ACTIONS.md). Mỗi video hỗ trợ một thao tác theo câu nói ở khoảng giữa đoạn. Dùng ảnh màn hình để vuốt hoặc mặt lưng để nghe. [Kết quả huấn luyện độ mở ngón và nhịp tay](PHONE_REACH_TRAINING.md).
 
 [Chuyển động đồng bộ và chọn điểm cầm theo ảnh tải lên](NATURAL_PRESENTATION.md) trong chế độ Nâng cao. Để xem cảnh cầm, chọn **Minh họa cách dùng**, dùng lời thoại dài ít nhất 7,6 giây và ảnh một vật có đường viền rõ. Cảnh áo đã hỗ trợ thử cả `--shirt --body` với `pilot.compare_models`.
 

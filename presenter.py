@@ -311,7 +311,7 @@ class Presenter:
         self.skin.build_mipmaps()
         self.mesh=cam.ctx.vertex_array(self.shader,[(cam.vertices,"2f","uv")],cam.indices)
 
-    def draw(self,t,pose,ex):
+    def draw(self,t,pose,ex,*,free_hand=True):
         import moderngl as gl
         cam=self.cam
         params=self.track.sample(t) if self.linked else self.track.sample(t,ex)
@@ -326,6 +326,8 @@ class Presenter:
         for name,value in params.items():
             p[name]=value
         cam.mesh.render()
+        if not free_hand:
+            return
         self.shader["time"]=t
         self.shader["hand"]=hand
         self.skin.use(9)

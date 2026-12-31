@@ -200,7 +200,14 @@ class Choreography:
             hand_allowed=opt["interaction"]!="none" and not closing
             aim={1:-.32,12:.13,13:-.31,14:1.}[shot.gesture]
             if shot.gesture==12 and shot.grasp:
-                aim=-.46
+                aim=.56 if shot.grasp.get("left") else -.46
+                event=shot.grasp.get("event",{})
+                if event.get("action")=="ear" and a<=event["anchor"]<b:
+                    at=event["anchor"]
+                    listening=hold(t,at+.08,at+.99,at+1.61,at+2.53)
+                    tilt-=.046*listening
+                    lean+=.16*body*listening
+                    self.events.append(dict(intent="listen_phone",at=round(at,3)))
             words=[(u,v,w) for u,v,w in speech.words if a<=(u+v)*.5<b]
             candidates=[]
             if closing:

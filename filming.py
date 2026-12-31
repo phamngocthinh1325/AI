@@ -213,6 +213,7 @@ def arrange(images,group,title,speech,size,options=None):
     from pickup import category, shot_for
     import phone_grip
     grasp=None
+    event=None
     piece=isolate(images[0],predict)
     if options:
         from pickup import grasp_family
@@ -301,7 +302,8 @@ def arrange(images,group,title,speech,size,options=None):
             if phone_grip.is_wrap(grasp):
                 host=phone_grip.host_plate(desk.image)
             if options and take is not None:
-                meta["visibility_preview"]=direction.check_lift(take,grasp)
+                neutral={k:v for k,v in grasp.items() if k!="event"}
+                meta["visibility_preview"]=direction.check_lift(take,neutral)
         except (ValueError,OSError,KeyError):
             take=None
         if take is None:
@@ -325,6 +327,22 @@ def arrange(images,group,title,speech,size,options=None):
             end=min([a for a in marks if abs(a-start-length)<.39 and
                      start+3.95<a<speech.duration-1.5],
                     key=lambda a:abs(a-start-length),default=start+length)
+            if phone_grip.is_wrap(grasp) and grasp.get("event"):
+                import phone_actions
+                event=grasp["event"]
+                a,b=phone_actions.window(event,speech.duration,start,end)
+                trial=dict(grasp)
+                phone_grip.time_grip(trial,speech.words,a,b,speech)
+                try:
+                    meta["visibility_preview"]=direction.check_lift(take,trial)
+                except (ValueError,OSError,KeyError) as exc:
+                    warnings.append(f"Bỏ thao tác điện thoại, giữ tư thế cầm. {exc}")
+                    grasp.pop("event")
+                    event=None
+                else:
+                    start,end=a,b
+                    meta["phone_action"]=event
+                    meta["decision"]=grasp["reason"]+" "+phone_actions.LABEL[event["action"]]
             prefix=[a for a in cuts if a<start-1.45]
             suffix=[a for a in cuts if a>end+1.45]
             # Preserve a legible, unobstructed insert before returning to
@@ -333,6 +351,15 @@ def arrange(images,group,title,speech,size,options=None):
                 onsets=[a for a in marks if end+1.45<a<suffix[0]-1.55]
                 if onsets:
                     suffix.insert(0,min(onsets,key=lambda a:abs(a-end-1.87)))
+            if event:
+                if not prefix:
+                    prefix=[0.]
+                if not suffix:
+                    suffix=[speech.duration]
+                if event.get("host")=="before":
+                    prefix=[a for a in prefix if a==0. or a<event["anchor"]-1.25]
+                if event.get("host")=="after":
+                    suffix=[a for a in suffix if a==speech.duration or a>event["anchor"]+3.]
             slot=len(prefix)
             cuts=[*prefix,start,end,*suffix]
             picks["pickup"]=take
@@ -397,14 +424,22 @@ def arrange(images,group,title,speech,size,options=None):
                     preferred=["photo","detail"]
             elif 0<i and (fit or hearing) and preferred[0] in ("palm","table"):
                 preferred=["adjust","photo"]
+        if event and event["action"]=="ear" and start<=event["anchor"]<end:
+            # The gesture needs the continuous live portrait, even when
+            # the adjacent slot would normally force a still product photo.
+            picks["table"]=replace(picks["table"])
         if i==slot:
             preferred=["pickup"]
+        elif event and event["action"]=="ear" and start<=event["anchor"]<end:
+            preferred=["table"]
         elif slot>=0 and i==slot+1 and i<count-1:
             preferred=["photo"]
         picks["photo"]=photos[nphoto%len(photos)]
         order=preferred+["table","photo","listen","palm","detail"]
         key=next(k for k in order if k in picks and (not sequence or picks[k] is not sequence[-1]))
         item=picks[key]
+        if key=="table" and event and event["action"]=="transfer" and i>slot:
+            item=replace(item,image=desk.image,source_id=id(host),grasp=dict(grasp,left=True))
         if key=="photo":
             nphoto+=1
         sequence.append(item)

@@ -352,8 +352,13 @@ function show(data) {
       result.width+" × "+result.height+" · "+result.fps+" fps · "+result.mbps+" Mbps · 48 kHz" : "";
     const decision = result.motion_v3?.decision;
     const labels={handheld:"Linh cầm điện thoại",pickup:"Cầm và xoay",listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};
+    const action = result.motion_v3?.phone_action;
+    if (action?.action === "transfer") labels.pickup = "Đổi tay cầm máy";
+    if (action?.action === "swipe") labels.pickup = "Vuốt màn hình";
     const angles=(result.angles||[]).map((k,i)=>
-      (Number.isFinite(result.cuts?.[i]) ? clock(result.cuts[i])+" " : "") + (labels[k] || "Sản phẩm"));
+      (Number.isFinite(result.cuts?.[i]) ? clock(result.cuts[i])+" " : "") + (k === "handheld" && action?.action === "ear" &&
+        result.cuts?.[i] <= action.anchor && action.anchor < result.cuts?.[i+1] ?
+        "Đưa máy lên tai" : labels[k] || "Sản phẩm"));
     const contact=result.pickup ? "Cầm sản phẩm · " + result.pickup.held_frames + " khung cận khi cầm · phần nhìn thấy tối thiểu " + Math.floor(result.pickup.min_visible*100) + "%" : "";
     const restored=data.checkpoint?.reused_frames ? "Đã dùng lại "+data.checkpoint.reused_frames+" khung từ lần dựng trước." : "";
     $("checks").textContent = [stats,decision,angles.join(" · "),contact,restored,...(result.warnings || [])].filter(Boolean).join("\n");
