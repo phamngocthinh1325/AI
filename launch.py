@@ -1,12 +1,15 @@
 """Open a running local instance or start a new one."""
 
 import http.client
+import os
 from contextlib import ExitStack
 from pathlib import Path
 import sys
 import webbrowser
 
 URL = "http://127.0.0.1:7860/"
+MOTION_MODELS = {"LINH_BODY_MODEL": "balanced", "LINH_LIP_MODEL": "refined",
+                 "LINH_REACH_MODEL": "adaptive"}
 
 
 def running():
@@ -65,7 +68,14 @@ def open_photos(paths):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--pick"]:
+    if sys.argv[1:2] == ["--motion"]:
+        if running():
+            sys.exit("Linh Studio đang chạy. Hãy hoàn tất các video, đóng phiên cũ rồi mở lại bản Motion.")
+        os.environ.update(MOTION_MODELS)
+        del sys.argv[1]
+        from ai import main
+        main()
+    elif sys.argv[1:2] == ["--pick"]:
         try:
             open_photos(sys.argv[2:] or choose_files())
         except (OSError, ValueError, RuntimeError) as exc:

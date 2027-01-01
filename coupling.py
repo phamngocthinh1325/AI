@@ -8,6 +8,8 @@ import numpy as np
 
 MODEL=Path(__file__).with_name("assets")/"coupling.npz"
 TRIAL=MODEL.with_name("coupling_trial.npz")
+BALANCED=MODEL.with_name("coupling_balanced.npz")
+BALANCED_SHA256="6cef2934ce92eeb2fb2d33eff06001fee73f63613061869226b08a9cd1c555ec"
 TRIAL_SHA256="c783485f5e498580e81371982021df328950a47f06e31554d5dd6419c14c17e5"
 OFFSETS=(-10,-5,-2,0,2,5,10)
 
@@ -18,28 +20,31 @@ def features(signal):
 
 
 def selected():
-    return "trial" if os.getenv("LINH_BODY_MODEL") == "trial" else "base"
+    name=os.getenv("LINH_BODY_MODEL")
+    return name if name in ("trial","balanced") else "base"
 
 
-def _trial_source():
+def _trial_source(name):
+    path,digest=(BALANCED,BALANCED_SHA256) if name=="balanced" else (TRIAL,TRIAL_SHA256)
     # Verify the same bytes we decode, before opening the archive.
     try:
-        with TRIAL.open("rb") as handle:
+        with path.open("rb") as handle:
             raw = handle.read(16384)
-        if len(raw) == 16384 or sha256(raw).hexdigest() != TRIAL_SHA256:
+        if len(raw) == 16384 or sha256(raw).hexdigest() != digest:
             raise ValueError("Unexpected coupling trial checksum")
     except (OSError, ValueError) as exc:
         raise RuntimeError(
-            "Thiếu hoặc sai tệp assets/coupling_trial.npz. Hãy khôi phục đúng tệp "
+            f"Thiếu hoặc sai tệp assets/{path.name}. Hãy khôi phục đúng tệp "
             "hoặc đặt LINH_BODY_MODEL=base và khởi động lại Linh Studio."
         ) from exc
     return BytesIO(raw)
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def weights(name=None):
-    if (name or selected()) == "trial":
-        source = _trial_source()
+    name=name or selected()
+    if name in ("trial","balanced"):
+        source = _trial_source(name)
     else:
         if not MODEL.is_file():
             raise RuntimeError("Thiếu assets/coupling.npz. Hãy khôi phục mô hình chuyển động từ dự án.")
@@ -89,6 +94,10 @@ class Follow:
             return np.column_stack([np.interp(at,source,x) for x in np.array(values).T])
         head=convert([item["turn"] for item in self.samples],base,t)
         lift=convert([[.37*item["hand"][0],.08*item["beat"]] for item in self.samples],base,t)
+        if selected()=="balanced" and hasattr(performance,"arm_delta"):
+            # The two CMU channels are anatomical left and right. Keep the
+            # standard track for clips with no asymmetric phone movement.
+            lift+=convert(performance.arm_delta,base,t)
         joint=follow(head,lift)
         # Keep the bun near the crown. Loose strands trail longer and
         # earrings act like small pendulums at the base of each ear.
@@ -98,10 +107,20 @@ class Follow:
         drop=spring(slopes,3.35,.46)-slopes
         secondary=np.column_stack((bun[:,0],bun[:,1],hair[:,0]+.43*hair[:,2],drop[:,0]))
         self.outputs=convert(np.column_stack((joint,secondary)),t,base)
+        if selected()=="balanced" and hasattr(performance,"forearm_rest"):
+            # Store the optional channel alongside the joints in motion.npz.
+            arm=np.interp(t,np.arange(len(performance.forearm_rest))/30.,performance.forearm_rest)
+            self.outputs=np.column_stack((self.outputs,arm))
+
+    def palm_rest(self,time):
+        if self.outputs.shape[1]<11:
+            return 0.
+        i=int(np.clip(round(time*self.rate),0,len(self.outputs)-1))
+        return float(self.outputs[i,10])
 
     def sample(self,time):
         i=int(np.clip(round(time*self.rate),0,len(self.samples)-1))
         pose=dict(self.samples[i])
         joint=self.outputs[i]
-        pose.update(chest=tuple(joint[:3]),cervical=tuple(joint[3:6]),lag=tuple(joint[6:]))
+        pose.update(chest=tuple(joint[:3]),cervical=tuple(joint[3:6]),lag=tuple(joint[6:10]))
         return pose

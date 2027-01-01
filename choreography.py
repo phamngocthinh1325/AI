@@ -5,7 +5,7 @@ import re
 
 import numpy as np
 
-from coupling import spring
+from coupling import spring, selected as body_model
 from direction import INTENSITIES
 from motion import action_for, spoken_phrases
 from prosody import fundamental
@@ -124,6 +124,8 @@ class Choreography:
         body=level*{"natural":1.,"studio":.74,"casual":1.10,"demonstration":.90}[style]
         t=np.arange(math.ceil(speech.duration*30))/30.
         self.events=[]
+        balanced=body_model()=="balanced"
+        arm_delta=np.zeros((len(t),2))
         self.beats=[]
         amplitude=envelope(speech.samples,speech.rate)
         rms=amplitude/max(.002,float(np.percentile(amplitude,94)))
@@ -188,11 +190,19 @@ class Choreography:
         last_shift=0.
         last_tilt=0.
         last=-2.
+        handover=None
         # Only choose a purposeful gesture where the presenter is in shot.
         # Rank Vietnamese content and 10 ms acoustic peaks jointly.
         for index,(shot,a,b) in enumerate(zip(shots,cuts,cuts[1:])):
             if shot.pickup:
                 self.events.append(dict(intent="pickup",start=round(a,3),end=round(b,3)))
+                # The load changes hands even if an insert obscures the
+                # presenter before the cut. Only gaze needs a visible face.
+                if balanced and (shot.grasp or {}).get("event",{}).get("action")=="transfer":
+                    at=shot.grasp["event"]["anchor"]
+                    handover=round(at,3)
+                    arm_delta[:,0]+=.20*hold(t,at-.85,at+.05,at+.65,at+1.61)
+                    arm_delta[:,1]-=.20*hold(t,at+.43,at+1.47,b+.07,b+1.)
                 continue
             if not shot.coordinated_wear and shot.gesture not in (12,13,14):
                 continue
@@ -205,6 +215,12 @@ class Choreography:
                 if event.get("action")=="ear" and a<=event["anchor"]<b:
                     at=event["anchor"]
                     listening=hold(t,at+.08,at+.99,at+1.61,at+2.53)
+                    if balanced:
+                        from phone_actions import ear_contact
+                        # Estimate relative elevation from the same learned
+                        # reach the renderer actually uses, not a voice beat.
+                        ids=np.flatnonzero((t>=at-.14)&(t<=at+2.45))
+                        arm_delta[ids,1]=[.39*ear_contact(s-at)[0] for s in t[ids]]
                     tilt-=.046*listening
                     lean+=.16*body*listening
                     self.events.append(dict(intent="listen_phone",at=round(at,3)))
@@ -306,6 +322,18 @@ class Choreography:
                 side=float(np.clip((cx-eye_x)*2.,-.82,.82))
                 # Eyes acquire the target before the cut. Settle after the
                 # fingers release, then return to eye contact before the neck.
+                if balanced and parent.grasp and (shot.grasp or {}).get("event",{}).get("action")=="transfer":
+                    # The outgoing glance was previously reused on the return
+                    # shot even when the other hand now carries the phone.
+                    from phone_actions import adjust
+                    tr=pose((shape["width"],shape["height"],.5),1.,parent.grasp,wide=True)
+                    event=shot.grasp["event"]
+                    at=event["anchor"]
+                    right=adjust(tr,event,b-at,True)[0]/720.
+                    final=float(np.clip((right-eye_x)*2.,-.82,.82))
+                    side=side+(final-side)*step(t,at-.58,at+.86)
+                    self.events.append(dict(intent="follow_transfer",at=round(at,3),
+                                            exit_side=round(final,3)))
                 start=max(cuts[index-1]+.15,a-.64)
                 eye=hold(t,start,start+.15,a+.20,a+.50)
                 neck=hold(t,start+.13,a-.04,a+.27,a+.73)
@@ -331,6 +359,36 @@ class Choreography:
             target=target*(1.-neck)+side*neck
             down=np.maximum(down,neck)
 
+        if balanced:
+            # The free palm has already returned to a quiet pose as the
+            # other hand takes the phone to the ear. Keep gaze off the glass
+            # during listening, then briefly reacquire it on the descent.
+            for s in shots:
+                command=(s.grasp or {}).get("event",{})
+                if not s.pickup or command.get("action")!="ear":
+                    continue
+                at=command["anchor"]
+                quiet=hold(t,at-.36,at+.24,at+1.72,at+2.53)
+                acquire=hold(t,at-.32,at-.16,at+.09,at+.47)
+                release=hold(t,at+1.61,at+1.82,at+2.06,at+2.48)
+                glance=acquire+.67*release
+                bearing=(1.-quiet)*bearing*(1.-glance)-.43*glance
+                focus=np.maximum((1.-quiet)*focus,.67*glance)
+                target=(1.-quiet)*target-.23*glance-.32*quiet
+                down=(1.-quiet)*down
+                reach*=1.-quiet
+                wrist*=1.-quiet
+                digits*=1.-quiet
+                break
+        if balanced and opt["interaction"]!="none" and any(s.gesture==12 for s in shots):
+            from forearm import relaxed_track
+            listen=[e["at"] for e in self.events if e["intent"]=="listen_phone"]
+            self.forearm_rest=relaxed_track(t,self.beats,listen)
+            # Left palm moves from its desk rest. On the far side of a
+            # handover the palm is replaced by the load-bearing phone hand.
+            free=1. if handover is None else 1.-step(t,handover-.95,handover-.12)
+            arm_delta[:,0]-=.16*free*self.forearm_rest
+        self.arm_delta=arm_delta
         # Hold the support still during numerical detail. Smooth the pressure
         # independently, so it never snaps to zero at a caption boundary.
         stable=1.-.59*np.clip(settling,0.,1.)

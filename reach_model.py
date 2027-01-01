@@ -11,6 +11,7 @@ TYPES = ("bottle", "cup", "bar", "box", "dice", "plank")
 POINTS = np.linspace(0., 1., 61)
 # Offline residual on reach_best, trained by pilot.train_aperture.
 # Only this evaluated candidate is enabled. See assets/GRASP_LICENSE.txt.
+ADAPTIVE_SHA256 = "85140fcda3ebf5dba55fad110dc0082396639be483e0620a5049fc87cfc873ba"
 TRIAL_SHA256 = "eb9d23879d3e85280e24ce18551a02141029dd9449b365761a8c9cef1df457b9"
 
 
@@ -28,29 +29,30 @@ def infer(x, weights):
 def selected():
     # A process setting: pickup, filming and the journal cache tracks or versions.
     name = os.getenv("LINH_REACH_MODEL")
-    return name if name in ("base", "trial") else "best"
+    return name if name in ("base", "trial", "adaptive") else "best"
 
 
-def _trial_source(path):
+def _trial_source(path, digest):
     # Check the exact bytes we decode, including when a valid but different
     # NPZ was copied accidentally. Do not silently use the pad preset instead.
     try:
         with path.open("rb") as handle:
             data = handle.read(64 * 1024)
-        if len(data) == 64 * 1024 or sha256(data).hexdigest() != TRIAL_SHA256:
+        if len(data) == 64 * 1024 or sha256(data).hexdigest() != digest:
             raise ValueError("Unexpected reach trial checksum")
     except (OSError, ValueError) as exc:
         raise RuntimeError(
-            "Thiếu hoặc sai tệp assets/reach_trial.npz. Khôi phục đúng tệp hoặc "
+            f"Thiếu hoặc sai tệp assets/{path.name}. Khôi phục đúng tệp hoặc "
             "đặt LINH_REACH_MODEL=best rồi khởi động lại Linh Studio."
         ) from exc
     return BytesIO(data)
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def load(name):
     path = ROOT / "assets" / ("reach_" + name + ".npz")
-    source = _trial_source(path) if name == "trial" else path
+    digest = {"trial": TRIAL_SHA256, "adaptive": ADAPTIVE_SHA256}.get(name)
+    source = _trial_source(path, digest) if digest else path
     with np.load(source, allow_pickle=False) as z:
         weights = tuple(z[k] for k in ("w", "b", "v", "offset"))
         if not all(np.isfinite(a).all() for a in weights):
@@ -59,7 +61,11 @@ def load(name):
 
 
 def trajectory(kind):
-    curve = infer(inputs(kind), load(selected()))
+    name = selected()
+    # Only the two families which passed the locked regression use the adapter.
+    if name == "adaptive" and kind not in ("bottle", "box"):
+        name = "best"
+    curve = infer(inputs(kind), load(name))
     if curve.shape != (61, 6) or not np.isfinite(curve).all():
         raise ValueError("Dữ liệu chuyển động không hợp lệ.")
     # Anchor the measured approach to both endpoints and suppress reversals.

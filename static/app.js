@@ -351,6 +351,10 @@ function show(data) {
     const stats = result.width && result.height ?
       result.width+" × "+result.height+" · "+result.fps+" fps · "+result.mbps+" Mbps · 48 kHz" : "";
     const decision = result.motion_v3?.decision;
+    const models = result.motion_v3?.models;
+    const active = [models?.body === "balanced" && "thân và cổ", models?.lips === "refined" && "khẩu hình",
+                    models?.reach === "adaptive" && "cầm chai và hộp"].filter(Boolean);
+    const motionInfo = active.length ? "Cấu hình mô hình mới · " + active.join(", ") + "." : "";
     const labels={handheld:"Linh cầm điện thoại",pickup:"Cầm và xoay",listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};
     const action = result.motion_v3?.phone_action;
     if (action?.action === "transfer") labels.pickup = "Đổi tay cầm máy";
@@ -361,7 +365,7 @@ function show(data) {
         "Đưa máy lên tai" : labels[k] || "Sản phẩm"));
     const contact=result.pickup ? "Cầm sản phẩm · " + result.pickup.held_frames + " khung cận khi cầm · phần nhìn thấy tối thiểu " + Math.floor(result.pickup.min_visible*100) + "%" : "";
     const restored=data.checkpoint?.reused_frames ? "Đã dùng lại "+data.checkpoint.reused_frames+" khung từ lần dựng trước." : "";
-    $("checks").textContent = [stats,decision,angles.join(" · "),contact,restored,...(result.warnings || [])].filter(Boolean).join("\n");
+    $("checks").textContent = [stats,motionInfo,decision,angles.join(" · "),contact,restored,...(result.warnings || [])].filter(Boolean).join("\n");
     $("checks").hidden = !$("checks").textContent;
   }
   if (data.presentation) {

@@ -232,6 +232,7 @@ in vec2 uv;
 out vec2 st;
 out float light;
 uniform vec4 hand;
+uniform float restPalm;
 uniform float time;
 mat2 turn(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 void main(){
@@ -266,13 +267,18 @@ void main(){
     float curlW=.107-.28*settle+.082*accent;
     h.xz=turn(curlW)*h.xz;
     h.yz=turn(.118*settle-.065*accent)*h.yz;
-    h.xy=turn(-.082-.139*settle-.19*accent+.024*sin(1.9*time))*h.xy;
+    // Share the downward turn between the elbow and wrist. Keep the
+    // distal palm short of the edge of the frame at rest.
+    h.xy=turn(-.082-.139*settle-.19*accent+.024*sin(1.9*time)-.27*restPalm)*h.xy;
     p=mix(p,wrist+h,palm);
     vec3 elbow=vec3(390.,741.,0.);
     vec3 q=p-elbow;
     float swing=.26+.86*reach-.068*accent+.045*sin(.92*time);
+    // Lower the open hand as a single forearm about the elbow. The
+    // presentation pose and the inferred time law are independent.
+    swing+=.27*restPalm;
     q.xz=turn(swing)*q.xz;
-    q.xy=turn(.075-.21*reach+.105*accent+.024*sin(1.71*time))*q.xy;
+    q.xy=turn(.075-.21*reach+.105*accent+.024*sin(1.71*time)+.39*restPalm)*q.xy;
     float joint=smoothstep(394.,443.,x);
     vec3 projected=elbow+q/(1.-q.z*.00081);
     p=mix(p,projected,joint);
@@ -330,6 +336,7 @@ class Presenter:
             return
         self.shader["time"]=t
         self.shader["hand"]=hand
+        self.shader["restPalm"]=self.track.palm_rest(t) if hasattr(self.track,"palm_rest") else 0.
         self.skin.use(9)
         cam.ctx.enable_only(gl.BLEND)
         cam.ctx.blend_func=gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA

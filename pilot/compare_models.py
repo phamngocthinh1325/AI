@@ -45,7 +45,7 @@ class ReuseVoice:
         return iter(self.chunks[self.position-1][1])
 
 
-def render_one(folder, name, config, quality, recording, shirt=False):
+def render_one(folder, name, config, quality, recording, shirt=False, case=None):
     os.environ.update(config)
     import direction
     import movie
@@ -61,6 +61,16 @@ def render_one(folder, name, config, quality, recording, shirt=False):
     timeline = None
     title, group, lines = "Điện thoại Mint", "tech", LINES
     image = ROOT/"assets"/"mint.png"
+    if case=="bottle":
+        title, group = "Chai Nắng", "beauty"
+        image=ROOT/"output/pilot/natural-presentation-01/bottle/fixture.png"
+        lines=("Bạn có để ý màu của chiếc chai này không?", "Phần nắp sẫm hơn thân chai.",
+               "Mình cầm lên để bạn nhìn rõ phần nhãn ở giữa nhé.", "Bạn sẽ chọn màu này chứ?")
+    elif case in ("ear","transfer"):
+        action=("Mình đưa máy lên tai như lúc nghe điện thoại nhé." if case=="ear"
+                else "Mình đổi tay để bạn nhìn rõ hơn phần viền ở bên này nhé.")
+        lines=("Bạn thấy màu xanh này thế nào?", "Đây là mặt lưng của chiếc điện thoại Mint.",
+               action, "Ở góc này, bạn còn thấy rõ cụm camera phía sau không?")
     if shirt:
         from functools import partial
         from unittest.mock import patch
@@ -206,14 +216,20 @@ def main():
     parser.add_argument("--lips", action="store_true")
     parser.add_argument("--grip", action="store_true", help="Use existing trial, not a rejected fit.")
     parser.add_argument("--shirt", action="store_true", help="Use the local red shirt, SRT and WAV.")
+    parser.add_argument("--refined", action="store_true", help="Use the validated Motion configuration.")
+    parser.add_argument("--case", choices=("ear", "transfer", "bottle"))
     args = parser.parse_args()
+    if args.refined and (args.body or args.lips or args.grip):
+        parser.error("Chọn riêng --refined hoặc các cờ của lần thử trước.")
+    if args.case and args.shirt:
+        parser.error("Chỉ dùng một sản phẩm trong mỗi cặp.")
     if args.shirt:
         if args.grip:
             parser.error("Cảnh áo không nhấc vật. Dùng --shirt với --body hoặc --lips.")
         for name in ("voice.wav", "voice.srt", "source.png"):
             if not (ROOT/"output"/"pilot"/"shirt"/name).is_file():
                 parser.error("Thiếu tệp output/pilot/shirt/" + name)
-    if not (args.body or args.lips or args.grip):
+    if not (args.body or args.lips or args.grip or args.refined):
         parser.error("Hãy chọn ít nhất một mô hình thử.")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -223,18 +239,29 @@ def main():
                          (args.grip,"LINH_REACH_MODEL")]:
         if enabled:
             trial[key] = "trial"
+    if args.refined:
+        from launch import MOTION_MODELS
+        trial.update(MOTION_MODELS)
     with TemporaryDirectory(prefix="Linh-models-") as tmp:
         work = Path(tmp)
         # Explicitly spawn a new process even on platforms that support fork.
         ctx = multiprocessing.get_context("spawn")
         def run(name, config, chunks=None):
             with ProcessPoolExecutor(1, mp_context=ctx) as pool:
-                return pool.submit(render_one, work, name, config, args.quality, chunks, args.shirt).result()
+                return pool.submit(render_one, work, name, config, args.quality, chunks, args.shirt, args.case).result()
         left, joints_a, lips_a, recorded = run("before", baseline)
         print("A", left["frames"], left["seconds"], flush=True)
         right, joints_b, lips_b, _ = run("trial", trial, recorded)
         print("B", right["frames"], right["seconds"], flush=True)
         check_pair(left, right, args.shirt)
+        if args.case:
+            for report in (left,right):
+                motion=report["motion_v3"]
+                if args.case=="bottle":
+                    if motion["grasp"]["kind"] not in ("beauty","bottle"):
+                        raise ValueError("Chưa nhận diện tay cầm chai.")
+                elif motion.get("phone_action",{}).get("action")!=args.case:
+                    raise ValueError("Thiếu động tác điện thoại cần so sánh.")
         if joints_a is None or joints_b is None:
             raise ValueError("Thiếu chuyển động thân và cổ.")
         metrics = dict(before=left, trial=right, settings=trial,

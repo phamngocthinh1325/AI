@@ -10,6 +10,8 @@ import numpy as np
 WEIGHTS = Path(__file__).with_name("assets") / "articulation.npz"
 DIALOGUE = WEIGHTS.with_name("dialogue.npz")
 TRIAL = WEIGHTS.with_name("articulation_trial.npz")
+REFINED = WEIGHTS.with_name("articulation_refined.npz")
+REFINED_SHA256 = "30b42d7181c4f5c4cfe68b037dfc278d267c36ab616559440bc11b59dbcfd276"
 TRIAL_SHA256 = "7d90c9bf00e8d35fe18da9187facc1ff87c5fb647a8fb9e7eccf7ce5d2cc50a6"
 BASE_SHA256 = "4de85192fde4b8c9569d19ea74893b630c5a597854e68ed52ffe5045e3fe88ca"
 DIALOGUE_SHA256 = "91ca74b684dbed7bab1b1117b5e45439d16aad0fe3b955a6e9e5d753e2cb586d"
@@ -89,16 +91,17 @@ def forward(x, layers):
 
 def selected():
     """Read the process setting before rendering and checkpoint creation."""
-    return "trial" if os.getenv("LINH_LIP_MODEL") == "trial" else "base"
+    name = os.getenv("LINH_LIP_MODEL")
+    return name if name in ("trial", "refined") else "base"
 
 
-@lru_cache(maxsize=1)
-def _adapter():
+@lru_cache(maxsize=2)
+def _adapter(name="trial"):
     # The learned residual assumes a specific base and dialogue network.
     # Only enable this evaluated combination, with no silent downgrade.
     try:
-        for path, digest in ((WEIGHTS, BASE_SHA256), (DIALOGUE, DIALOGUE_SHA256),
-                             (TRIAL, TRIAL_SHA256)):
+        correction = (REFINED, REFINED_SHA256) if name == "refined" else (TRIAL, TRIAL_SHA256)
+        for path, digest in ((WEIGHTS, BASE_SHA256), (DIALOGUE, DIALOGUE_SHA256), correction):
             with path.open("rb") as f:
                 data = f.read(256*1024)
             if sha256(data).hexdigest() != digest:
@@ -180,7 +183,8 @@ def articulation(chunk, tone):
 def from_audio(samples,rate,codes,tone):
     style = {"elegant":-1,"friendly":0,"lively":1}[tone]
     x = features(samples,rate,codes,style)
-    adapter = _adapter() if selected() == "trial" else None
+    name = selected()
+    adapter = _adapter(name) if name != "base" else None
     prediction = forward(x, network())
     if adapter is not None:
         prediction = _correct(x, prediction, adapter)
