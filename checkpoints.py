@@ -71,6 +71,7 @@ def read(path):
 @lru_cache(maxsize=1)
 def versions():
     import cinema
+    import kinetic
     import coupling
     import prepare_models
     import reach_model
@@ -80,7 +81,7 @@ def versions():
     for p in sorted(root.glob("*.py")):
         if not p.name.startswith(("train_","test_","build_")):
             source.update(p.read_bytes())
-    return dict(schema=2,code=source.hexdigest(),onnxruntime=onnxruntime.__version__,
+    return dict(schema=2,code=source.hexdigest(),kinetic=kinetic.enabled(),onnxruntime=onnxruntime.__version__,
                 provider="CPUExecutionProvider",reach=reach_model.selected(),
                 body=coupling.selected(),lips=cinema.selected(),
                 models={k:v[2] for k,v in prepare_models.FILES.items() if k.endswith(".onnx")},

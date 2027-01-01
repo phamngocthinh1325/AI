@@ -389,6 +389,10 @@ class Choreography:
             free=1. if handover is None else 1.-step(t,handover-.95,handover-.12)
             arm_delta[:,0]-=.16*free*self.forearm_rest
         self.arm_delta=arm_delta
+        import kinetic
+        if balanced and kinetic.enabled():
+            # The speech clock continues through cutaways and the closing line.
+            self.goals=kinetic.speech_plan(t,strength,self.beats,body,np.clip(settling,0.,1.))
         # Hold the support still during numerical detail. Smooth the pressure
         # independently, so it never snaps to zero at a caption boundary.
         stable=1.-.59*np.clip(settling,0.,1.)

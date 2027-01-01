@@ -98,6 +98,16 @@ class Follow:
             # The two CMU channels are anatomical left and right. Keep the
             # standard track for clips with no asymmetric phone movement.
             lift+=convert(performance.arm_delta,base,t)
+        wrists=None
+        if hasattr(performance,"goals"):
+            import kinetic
+            goals=convert(performance.goals,base,t)
+            head,lift,wrists=kinetic.perform(head,lift,goals)
+            for pose,turn in zip(self.samples,convert(head,t,base)):
+                old=pose["turn"]
+                pose["turn"]=tuple(turn)
+                # Counter-rotate the gaze with the revised skull trajectory.
+                pose["gaze"]=(pose["gaze"][0]+5.2*(old[1]-turn[1]),pose["gaze"][1])
         joint=follow(head,lift)
         # Keep the bun near the crown. Loose strands trail longer and
         # earrings act like small pendulums at the base of each ear.
@@ -111,6 +121,19 @@ class Follow:
             # Store the optional channel alongside the joints in motion.npz.
             arm=np.interp(t,np.arange(len(performance.forearm_rest))/30.,performance.forearm_rest)
             self.outputs=np.column_stack((self.outputs,arm))
+
+        if wrists is not None:
+            # A reserved palm slot keeps hair and all 6 wrist channels
+            # at the same offsets on wearing, talking and handheld shots.
+            if self.outputs.shape[1]==10:
+                self.outputs=np.column_stack((self.outputs,np.zeros(len(t))))
+            self.outputs=np.column_stack((self.outputs,convert(wrists,t,base)))
+
+    def carried_pose(self,pose,time,left,steady):
+        if self.outputs.shape[1]<17:
+            return pose
+        from kinetic import carry
+        return carry(pose,self.outputs[:,11:17],round(time*self.rate),left,steady)
 
     def palm_rest(self,time):
         if self.outputs.shape[1]<11:

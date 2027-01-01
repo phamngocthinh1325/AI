@@ -481,6 +481,9 @@ class Pickup:
         if self.host:
             start,end=self.grasp["cut"]
             tr=phone_grip.pose(self.geo,(f-start)/(end-start),self.grasp,wide=True,beat=beat)
+            track=getattr(self.cam,"follow",None)
+            if hasattr(track,"carried_pose"):
+                tr=track.carried_pose(tr,f,self.left,self.grasp.get("hold_only",False))
         else:
             tr=pose(self.kind,self.geo,f,self.grasp)
         if self.event and "anchor" in self.event:

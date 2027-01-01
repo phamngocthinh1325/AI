@@ -352,7 +352,7 @@ function show(data) {
       result.width+" × "+result.height+" · "+result.fps+" fps · "+result.mbps+" Mbps · 48 kHz" : "";
     const decision = result.motion_v3?.decision;
     const models = result.motion_v3?.models;
-    const active = [models?.body === "balanced" && "thân và cổ", models?.lips === "refined" && "khẩu hình",
+    const active = [models?.kinetic && "Motion 2", models?.body === "balanced" && "thân và cổ", models?.lips === "refined" && "khẩu hình",
                     models?.reach === "adaptive" && "cầm chai và hộp"].filter(Boolean);
     const motionInfo = active.length ? "Cấu hình mô hình mới · " + active.join(", ") + "." : "";
     const labels={handheld:"Linh cầm điện thoại",pickup:"Cầm và xoay",listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};

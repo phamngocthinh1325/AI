@@ -19,6 +19,8 @@ SHARED = ASSET.with_name("phone_reach_shared.npz")
 SHARED_SHA256 = "f7b6d5011a3d71fafb701f3eb0ef3287a74941745c306e9ad38906e96e82bcfa"
 FINGERS = ASSET.with_name("phone_fingers.npz")
 FINGER_SHA256 = "95d4279fbbb1e8dd9e52079425d79eb7cc9188791d641260ec59420f68f60421"
+MOTION = ASSET.with_name("phone_motion.npz")
+MOTION_SHA256 = "fe905079dacae1bf7d9264030a9b4a00792bcc4bb7a6f84156b6d72a0f2226f0"
 KEYS = ("w", "b", "v", "offset")
 SHAPES = ((9, 40), (40,), (40, 6), (6,))
 _ORDER = np.arange(len(POINTS))
@@ -60,9 +62,11 @@ def read(path, digest=SHA256):
         raise ValueError("Thiếu hoặc sai trọng số tiếp cận điện thoại.") from exc
 
 
-@lru_cache(maxsize=3)
-def _curve(shared, fingers):
-    if fingers:
+@lru_cache(maxsize=4)
+def _curve(shared, fingers, motion=False):
+    if motion:
+        result = read(MOTION, MOTION_SHA256)
+    elif fingers:
         result = read(FINGERS, FINGER_SHA256)
     else:
         result = read(SHARED, SHARED_SHA256) if shared else read(ASSET)
@@ -71,10 +75,10 @@ def _curve(shared, fingers):
 
 
 @lru_cache(maxsize=512)
-def phase(t, *, shared=False, fingers=False):
+def phase(t, *, shared=False, fingers=False, motion=False):
     """Return palm and wrist progress, then 4 aperture offsets in 5 cm units."""
     t = float(t)
     if not isfinite(t):
         raise ValueError("Mốc thời gian không hợp lệ.")
-    out = basis(min(1., max(0., t))) @ _curve(shared, fingers)
+    out = basis(min(1., max(0., t))) @ _curve(shared, fingers, motion)
     return tuple(map(float, out.clip(-1., 1.)))

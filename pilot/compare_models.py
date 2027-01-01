@@ -61,7 +61,11 @@ def render_one(folder, name, config, quality, recording, shirt=False, case=None)
     timeline = None
     title, group, lines = "Điện thoại Mint", "tech", LINES
     image = ROOT/"assets"/"mint.png"
-    if case=="bottle":
+    if case=="swipe":
+        image=ROOT/"output/pilot/phone-actions-01/swipe/fixture.png"
+        lines=("Bạn thấy màn hình này thế nào?", "Mình đang cầm máy theo chiều dọc.",
+               "Giờ mình vuốt lên trên màn hình để bạn xem nhé.", "Bạn thường dùng một hay hai tay?")
+    elif case=="bottle":
         title, group = "Chai Nắng", "beauty"
         image=ROOT/"output/pilot/natural-presentation-01/bottle/fixture.png"
         lines=("Bạn có để ý màu của chiếc chai này không?", "Phần nắp sẫm hơn thân chai.",
@@ -103,6 +107,8 @@ def render_one(folder, name, config, quality, recording, shirt=False, case=None)
                  journal=job, audit=report.update)
     with np.load(job.file("motion.npz"), allow_pickle=False) as a:
         joints = a["joints"][:, :6].copy() if "joints" in a else None
+        if config.get("LINH_KINETIC")=="1" and (joints is None or a["joints"].shape[1]!=17):
+            raise ValueError("Thiếu dự đoán chuyển động cổ tay.")
     with np.load(job.file("lips.npz"), allow_pickle=False) as a:
         lips = a["poses"].copy()
     report.update(seconds=round(time.monotonic()-started, 3), image_sha256=checksum(image),
@@ -217,9 +223,13 @@ def main():
     parser.add_argument("--grip", action="store_true", help="Use existing trial, not a rejected fit.")
     parser.add_argument("--shirt", action="store_true", help="Use the local red shirt, SRT and WAV.")
     parser.add_argument("--refined", action="store_true", help="Use the validated Motion configuration.")
-    parser.add_argument("--case", choices=("ear", "transfer", "bottle"))
+    parser.add_argument("--motion2", action="store_true", help="Compare Motion 1 and Motion 2.")
+    parser.add_argument("--case", choices=("ear", "transfer", "bottle", "swipe"))
+
     args = parser.parse_args()
-    if args.refined and (args.body or args.lips or args.grip):
+    if args.refined and args.motion2:
+        parser.error("Chọn riêng --motion2 hoặc --refined.")
+    if (args.refined or args.motion2) and (args.body or args.lips or args.grip):
         parser.error("Chọn riêng --refined hoặc các cờ của lần thử trước.")
     if args.case and args.shirt:
         parser.error("Chỉ dùng một sản phẩm trong mỗi cặp.")
@@ -229,16 +239,20 @@ def main():
         for name in ("voice.wav", "voice.srt", "source.png"):
             if not (ROOT/"output"/"pilot"/"shirt"/name).is_file():
                 parser.error("Thiếu tệp output/pilot/shirt/" + name)
-    if not (args.body or args.lips or args.grip or args.refined):
+    if not (args.body or args.lips or args.grip or args.refined or args.motion2):
         parser.error("Hãy chọn ít nhất một mô hình thử.")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    baseline = dict(LINH_BODY_MODEL="base", LINH_LIP_MODEL="base", LINH_REACH_MODEL="best")
+    baseline = dict(LINH_BODY_MODEL="base", LINH_LIP_MODEL="base", LINH_REACH_MODEL="best", LINH_KINETIC="0")
     trial = dict(baseline)
     for enabled, key in [(args.body,"LINH_BODY_MODEL"), (args.lips,"LINH_LIP_MODEL"),
                          (args.grip,"LINH_REACH_MODEL")]:
         if enabled:
             trial[key] = "trial"
+    if args.motion2:
+        from launch import MOTION_MODELS
+        baseline.update(MOTION_MODELS)
+        trial.update(MOTION_MODELS, LINH_KINETIC="1")
     if args.refined:
         from launch import MOTION_MODELS
         trial.update(MOTION_MODELS)
@@ -254,6 +268,10 @@ def main():
         right, joints_b, lips_b, _ = run("trial", trial, recorded)
         print("B", right["frames"], right["seconds"], flush=True)
         check_pair(left, right, args.shirt)
+        if args.motion2:
+            if left["versions"]["kinetic"] or not right["versions"]["kinetic"]:
+                raise ValueError("Sai phiên bản Motion.")
+            np.testing.assert_array_equal(lips_a,lips_b)
         if args.case:
             for report in (left,right):
                 motion=report["motion_v3"]

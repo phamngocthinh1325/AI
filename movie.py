@@ -317,8 +317,10 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             if enhanced:
                 from choreography import Choreography
                 cues=Choreography(speech,plan,cues,tone)
-                import cinema, coupling, reach_model
+                import cinema, coupling, reach_model, kinetic
                 models=dict(body=coupling.selected(),lips=cinema.selected(),reach=reach_model.selected())
+                if kinetic.enabled():
+                    models["kinetic"]=True
                 results["motion_v3"]=dict(shots[0].direction,events=cues.events,models=models)
                 for shot in shots:
                     if shot.grasp:

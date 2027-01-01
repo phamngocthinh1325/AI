@@ -2,6 +2,8 @@
 
 Ứng dụng Windows ghép ảnh sản phẩm vào cảnh review với hai nhân vật ảo, Linh và Minh. Video dọc mặc định 1080 × 1920, 30 hình/giây khi dựng trên máy, giọng nữ tiếng Việt, có tùy chọn nhạc nền và phụ đề.
 
+[Motion 2 · Đầu, cổ tay và điện thoại](MOTION_2.md) · Sau khi đóng phiên trước, mở `Linh Studio - Motion 2.cmd` và chọn **Nhiều góc · Dùng thử → Nâng cao → Minh họa cách dùng**. [Xem năm cặp video A/B trên máy đã dựng](output/pilot/motion-2-01/index.html).
+
 [Bản Motion và bốn cặp video so sánh](MOTION_REFINED.md) · Huấn luyện cục bộ cho thân và cổ, nhịp cẳng tay, khẩu hình và độ mở ngón lúc cầm chai hoặc hộp. Sau khi đóng phiên cũ, chạy `Linh Studio - Motion.cmd` rồi chọn **Nhiều góc · Dùng thử → Nâng cao → Minh họa cách dùng**. Chạy `Linh Studio.cmd` để dùng cấu hình mặc định.
 
 [Báo cáo Motion V3, video đối chiếu và cách đo](MOTION_V3_REPORT.md)

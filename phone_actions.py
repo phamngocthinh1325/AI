@@ -11,7 +11,8 @@ import math
 
 import numpy as np
 
-from phone_reach import phase, FINGER_SHA256
+from phone_reach import phase, FINGER_SHA256, MOTION_SHA256
+import kinetic
 import phone_cues
 
 ATLAS = Path(__file__).with_name("assets") / "phone_actions.npz"
@@ -48,14 +49,14 @@ def choose(views, speech, warnings):
             warnings.append("Mốc thao tác quá sát đầu hoặc cuối lời đọc. Giữ cảnh cầm máy.")
             return None
         try:
-            phase(.5, fingers=True)
+            reach(.5)
             if action != "ear":
                 surfaces()
         except (OSError, ValueError, KeyError):
             warnings.append("Thiếu hoặc sai dữ liệu động tác điện thoại. Giữ tư thế cầm thông thường.")
             return None
         event = dict(action=action, at=at, view=index, side=target or "either",
-                     model=FINGER_SHA256)
+                     model=MOTION_SHA256 if kinetic.enabled() else FINGER_SHA256)
         if action == "swipe":
             event["vector"] = phone_cues.axis(speech, at)
         return piece, dict(plan, event=event)
@@ -91,7 +92,7 @@ def window(event, duration, start, end):
 
 
 def reach(t):
-    return phase(float(t), fingers=True)
+    return phase(float(t), fingers=True, motion=kinetic.enabled())
 
 
 def hands(t):
