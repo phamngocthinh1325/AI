@@ -9,6 +9,8 @@ from everyday import TableStage, QUAD, pulse, interval
 from motion import Shot
 import phone_grip
 from reach_model import POINTS, trajectory
+from gesture_timing import enabled
+import reach_timing
 
 PROFILES = {
     # measured grasp proxy, extent, depth change, rotation about vertical axis
@@ -264,6 +266,34 @@ _ORDER = np.arange(len(POINTS))
 _BINOM = np.array([math.comb(len(POINTS)-1, int(i)) for i in _ORDER], float)
 
 
+def _loaded_digits(grasp, u, tr):
+    """Small elastic squeeze of supporting digits after full contact only.
+
+    This is a load response for the atlas, not a learned force prediction.
+    Keep aperture.x fixed: the shader couples it to the opposing thumb.
+    """
+    digits = tr[13:]
+    if (not grasp or grasp["kind"] == "phone" or tr[11] < 1. or tr[12] <= 0.
+            or max(abs(tr[8]), abs(tr[9])) > 1.e-7):
+        return digits
+    p = grasp["phases"]
+    lift = tr[12]
+    yaw, roll = tr[5:7]
+    # Smooth load proxy over the same takeoff/landing window as the object.
+    # Squaring it also makes acceleration continuous at both ends.
+    a,b = ((p["lift"], p["present"]) if u < p["present"]
+           else (p["return"], p["release"]-.008))
+    t = min(1., max(0., (u-a)/(b-a)))
+    speed = (4.*t*(1.-t))**2 * min(1.25, .18/(b-a))
+    tilt = yaw*yaw + roll*roll
+    twist = tilt/(tilt+.035)
+    strain = .012*lift + .014*speed*speed + .012*twist
+    # Index/thumb stay pinned. In atlas space this contracts the other
+    # fingers by <2 px, with less travel at the little finger.
+    first, middle, ring, little = digits
+    return first, middle-strain, ring-strain*(.89+.1*twist), little-.55*strain
+
+
 def _planned_pose(kind, geo, u, grasp):
     if not grasp["accepted"] or kind != grasp["kind"]:
         raise ValueError("Không thể dựng với điểm cầm chưa xác nhận.")
@@ -280,15 +310,34 @@ def _planned_pose(kind, geo, u, grasp):
     pivot = shape["pivot"]
     strength = _INTENSITY[grasp["intensity"]]
     enter = _travel(u, p["approach"], p["contact"])
-    exit_ = _travel(u, p["release"]+.045, p["rest"])
+    # Begin easing the wrist away as the grip opens, only after the
+    # object has settled. Preserve time for deceleration at the end.
+    delay=.017 if enabled() else .045
+    exit_ = _travel(u, p["release"]+delay, p["rest"])
     t = min(1., max(0., enter-exit_))
     coeff = _BINOM * t**_ORDER * (1.-t)**_ORDER[::-1]
-    advance, wrist, *digits = (coeff @ profile(kind)).tolist()
+    enhanced = enabled()
+    curve = profile(kind)
+    if enhanced:
+        curve = reach_timing.adapt(PROFILES[kind][0], curve)
+    advance, wrist, *digits = (coeff @ curve).tolist()
     close = _step(u, p["contact"]-.043, p["grip"])*(1.-_step(u, p["release"], p["release"]+.069))
-    lift = _step(u, p["lift"], p["present"])*(1.-_step(u, p["return"], p["release"]-.008))
+    if enhanced and "seconds" in grasp:
+        from flight import progress
+        def stroke(a,b):
+            if u<=a or u>=b:
+                return float(u>=b)
+            # Keep part of the loaded object's minimum-jerk trajectory.
+            wrist=progress((u-a)/(b-a),grasp["seconds"]*(b-a))
+            return .65*wrist+.35*_step(u,a,b)
+        lift=stroke(p["lift"],p["present"])*(1.-stroke(p["return"],p["release"]-.008))
+    else:
+        lift = _step(u, p["lift"], p["present"])*(1.-_step(u, p["return"], p["release"]-.008))
     inspect = _step(u, p["lift"]+.063, p["rotate"]+.05)*(1.-_step(u, p["return"]-.048, p["release"]-.06))
     turn = _step(u, p["present"]-.06, p["rotate"]+.068)*(1.-_step(u, p["return"]-.029, p["release"]-.031))
     rotation = .17 if grasp.get("hold_only") else 1.
+    if enhanced and grasp.get("no_rotate"):
+        rotation = inspect = turn = 0.
     # Advance, load the wrist, inspect and settle; move on a shallow arc.
     _, _, zoom, amplitude = PROFILES[kind]
     z = 1. + zoom*strength*inspect
@@ -483,7 +532,10 @@ class Pickup:
             tr=phone_grip.pose(self.geo,(f-start)/(end-start),self.grasp,wide=True,beat=beat)
             track=getattr(self.cam,"follow",None)
             if hasattr(track,"carried_pose"):
+                angles=tr[5:7]
                 tr=track.carried_pose(tr,f,self.left,self.grasp.get("hold_only",False))
+                if self.grasp.get("no_rotate"):
+                    tr=(*tr[:5],*angles,*tr[7:])
         else:
             tr=pose(self.kind,self.geo,f,self.grasp)
         if self.event and "anchor" in self.event:
@@ -509,6 +561,8 @@ class Pickup:
                     touch=phone_actions.swipe(t,self.event["vector"])[:2] if .12<=t<=.79 else (0.,0.)
                     self.pass_["touch"]=touch
         else:
+            if enabled():
+                digits = _loaded_digits(self.grasp, f, tr)
             self.rig.draw_hand(True,grip,s,(dx,dy),(close,yaw,roll,flex),close,tuple(digits))
         self.cam.ctx.enable_only(0)
         for i,tex in enumerate((self.cam.rgb,self.obj,self.rig.limb,self.rig.depth)):

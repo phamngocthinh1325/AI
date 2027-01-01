@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 
 from motion import Shot, ease, drive, Action
 from presentation import grounded, original, isolate
+from gesture_timing import enabled
 
 BASE = Path(__file__).resolve().parent
 ASSETS = BASE/"assets"
@@ -74,8 +75,23 @@ class Reach:
     start: float
     span: float
 
+    intent: bool | None = None
+
     @classmethod
-    def for_speech(cls,words,start,end):
+    def for_speech(cls,words,start,end,*,captions=()):
+        if enabled():
+            from action_plan import cue
+            hit = cue(words or captions, ("point",), start, end)
+            length = end-start
+            if hit is None or length < 1.45:
+                return cls(0., 1., False)
+            # Reserve an eye lead and a full return to rest before the cut.
+            span = min(2.94, length-.28, max(1.15, (hit-start+.48)/.395),
+                       max(1.15, (end-hit+.42)/.605))
+            onset = max(.19, min(hit-start-.395*span, length-span-.08))
+            if abs(onset+.395*span-(hit-start)) > .82:
+                return cls(0., 1., False)
+            return cls(onset, span, True)
         # Seconds relative to the current take. Prefer the demonstrative word.
         target = (end-start)*.46
         marks = [(a+b)*.5-start for a,b,w in words if start<=a<end and
@@ -84,8 +100,29 @@ class Reach:
         span = min(2.94,(end-start)*.89)
         return cls(max(.02,min(hit-.37*span,end-start-span-.025)),max(.01,span))
 
+    def take(self,index,first_end):
+        point = index==0 and first_end>=1.45 if self.intent is None else self.intent
+        return "photo" if point else "return"
+
     def frame(self,t):
         u = (t-self.start)/self.span
+        if self.intent is False:
+            return u,0.,0.,0.,0.
+        if self.intent:
+            from flight import progress
+            if u <= 0. or u >= 1.:
+                reach = 0.
+            elif u < .35:
+                reach = progress(u/.35, .35*self.span)
+            elif u > .655:
+                reach = 1.-progress((u-.655)/.345, .345*self.span)
+            else:
+                reach = 1.
+            # Finger extension is not trained on wrist data.
+            extend = pulse(u,.06,.395,.61,.94)
+            focus = pulse(u,-.18/self.span,-.05/self.span,.46,.68)
+            transfer = pulse(u,-.035/self.span,.39,.64,.995)
+            return u,reach,extend,focus,transfer
         reach = pulse(u,.0,.35,.655,1.)
         extend = pulse(u,.06,.395,.61,.94)
         focus = pulse(u,.045,.24,.46,.68)
@@ -429,7 +466,7 @@ class TableStage:
         p["camera"] = (0.,0.,0.)
         p["screenShift"] = (0.,0.)
         closeup = kind=="lift"
-        pointing = kind in ("talk","photo")
+        pointing = kind in ("talk","photo") and reach.intent is not False
         u,hand,extension,focus,lean = reach.frame(t)
         if not pointing:
             hand=extension=focus=lean=0.
@@ -451,10 +488,19 @@ class TableStage:
         elif not closeup:
             p["beat"] = pulse(u,0.,.27,.68,1.) if pointing else 0.
             p["gaze"] = (1.7*focus-.65*ex.yaw,5.3*focus-.42*ex.brow)
-            p["turn"] = (.69*ex.pitch-.062*ex.nod-.108*focus,
-                         .78*ex.yaw+.081*focus,.76*ex.roll-.027*lean)
+            look = pulse(u,-.065/reach.span,.18,.50,.77) if pointing and reach.intent else focus
+            pitch,yaw,roll = .69*ex.pitch-.062*ex.nod,.78*ex.yaw,.76*ex.roll
+            p["turn"] = (pitch-.108*look,yaw+.081*look,roll-.027*lean)
             p["posture"] = (-.28*lean+.092*ex.breath,ex.breath,ex.nod)
             p["carry"] = ex.carry+.038*lean
+            if enabled() and kind in ("photo","return") and getattr(cam,"follow",None) is not None:
+                sample = cam.follow.sample(clock)
+                x,y,z = sample["turn"]
+                chest = sample["chest"]
+                p["turn"] = (.55*x+.45*pitch-.108*look,
+                             .55*y+.45*yaw+.081*look,.55*z+.45*roll-.027*lean)
+                p["posture"] = (-.28*lean+.092*ex.breath+.5*chest[1],ex.breath,ex.nod)
+                p["carry"] = ex.carry+.038*lean+.2*chest[0]
         cam.mesh.render()
         prop=(0.,0.,0.,0.)
         roll=twist=pressure=0.
@@ -470,14 +516,15 @@ class TableStage:
         if pointing and hand>.001:
             pressure=extension*.43
             arc=4.*hand*(1.-hand)
-            flick=exp(-((u-.429)/.073)**2)
+            flick=0. if reach.intent else exp(-((u-.429)/.073)**2)
+            sway=0. if reach.intent else extension
             # The fingertip rises from the lap, then follows a lower path
             # back to the elbow. Keep the endpoint relative to the item.
             down=interval(u,.51,.72)
             lift=126.-74.*down
             offset=(-(contact[0]+37.)*(1.-hand)+6.*flick,
-                    (1156.-contact[1])*(1.-hand)-lift*arc+11.*flick+5.*sin(11.*u)*extension)
-            roll=-.095+.118*(1.-extension)+.042*sin(10.*u)*extension
+                    (1156.-contact[1])*(1.-hand)-lift*arc+11.*flick+5.*sin(11.*u)*sway)
+            roll=-.095+.118*(1.-extension)+.042*sin(10.*u)*sway
             self.draw_hand(False,contact,.411,offset,
                            (extension,.048*lean,roll,-.27-.19*arc+.038*down),pressure)
         cam.fbo.use()

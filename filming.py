@@ -2,6 +2,7 @@
 from dataclasses import replace
 from functools import lru_cache
 import math
+import gesture_timing
 import re
 
 import numpy as np
@@ -321,6 +322,9 @@ def arrange(images,group,title,speech,size,options=None):
                       ('cầm','xoay','nâng','quai','gần','tay','thử','mặt')]
             aim=min(triggers,key=lambda a:abs(a-speech.duration*.41),default=speech.duration*.41)
             left=np.clip(aim-length*.38,1.7,speech.duration-length-1.7)
+            if options and gesture_timing.enabled() and not phone_grip.is_wrap(grasp):
+                from action_plan import focus
+                left=focus(speech.words or speech.captions,left,length,speech.duration,grasp["phases"])
             start=min([a for a in cuts if abs(a-left)<.48 and 1.55<a<speech.duration-length-1.5],
                       key=lambda a:abs(a-left),default=float(left))
             marks=sorted(set([*cuts,*[a for a,b,line in speech.captions]]))
@@ -343,6 +347,16 @@ def arrange(images,group,title,speech,size,options=None):
                     start,end=a,b
                     meta["phone_action"]=event
                     meta["decision"]=grasp["reason"]+" "+phone_actions.LABEL[event["action"]]
+            if options and gesture_timing.enabled() and not phone_grip.is_wrap(grasp):
+                from action_plan import schedule
+                candidate=schedule(grasp,speech.words or speech.captions,start,end)
+                if candidate!=grasp:
+                    try:
+                        meta["visibility_preview"]=direction.check_lift(take,candidate)
+                    except (ValueError,OSError,KeyError):
+                        warnings.append("Nhịp theo lời nói không đạt kiểm tra tiếp xúc. Giữ nhịp đã kiểm tra.")
+                    else:
+                        grasp=candidate
             prefix=[a for a in cuts if a<start-1.45]
             suffix=[a for a in cuts if a>end+1.45]
             # Preserve a legible, unobstructed insert before returning to
@@ -435,6 +449,12 @@ def arrange(images,group,title,speech,size,options=None):
         elif slot>=0 and i==slot+1 and i<count-1:
             preferred=["photo"]
         picks["photo"]=photos[nphoto%len(photos)]
+        if gesture_timing.enabled() and "adjust" in preferred:
+            from action_plan import cue, forbidden
+            entries=speech.words or speech.captions
+            if (end-start<1.35 or forbidden(entries,("touch","wear"),start,end)
+                    or ("adjust" in labels and cue(entries,("touch",),start,end) is None)):
+                preferred=[k for k in preferred if k!="adjust"]+["listen"]
         order=preferred+["table","photo","listen","palm","detail"]
         key=next(k for k in order if k in picks and (not sequence or picks[k] is not sequence[-1]))
         item=picks[key]
@@ -465,11 +485,20 @@ def pad_track():
 
 def pad_motion(action,t):
     from reach_model import POINTS
-    reach=action.hold(t)
-    follow=action.hold(t,-.055)
+    # The pad adapter was trained through the quintic clock with 55 ms lag.
+    # Do not apply the point-to-point wrist weights a second time.
+    if gesture_timing.enabled():
+        reach=action.hold(t,0.,action.lift,action.lower)
+        follow=action.hold(t,-.055,action.lift,action.lower)
+    else:
+        reach=action.hold(t)
+        follow=action.hold(t,-.055)
     track=pad_track()
     if track is None:
         return reach,follow
+    if gesture_timing.enabled():
+        from reach_timing import adapt
+        track=adapt("cup",track)
     hand=np.interp(reach,POINTS,track[:,0])
     wrist=np.interp(follow,POINTS,track[:,1])
     aperture=np.interp(follow,POINTS,track[:,2])

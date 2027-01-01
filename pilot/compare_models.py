@@ -2,6 +2,7 @@
 
 Run from the project root with python -B -m pilot.compare_models NEW_DIR --body --lips.
 Pass --shirt with --body and/or --lips for the optional local shirt/voice/SRT fixture.
+Pass --motion3 to compare Motion 2 against Motion 3, optionally with --case minh.
 One isolated process per configuration keeps ONNX, model and track caches separate.
 """
 import argparse
@@ -54,14 +55,22 @@ def render_one(folder, name, config, quality, recording, shirt=False, case=None)
     from products import read_image
 
     started = time.monotonic()
-    speaker = speech.voice() if recording is None else None
+    minh = case == "minh"
+    if minh:
+        from everyday import speaker as voice_model
+    else:
+        voice_model = speech.voice
+    speaker = voice_model() if recording is None else None
     rate, chunks = (speaker.config.sample_rate, []) if speaker else recording
     voice = ReuseVoice(rate, chunks, speaker)
     notices = []
     timeline = None
     title, group, lines = "Điện thoại Mint", "tech", LINES
     image = ROOT/"assets"/"mint.png"
-    if case=="swipe":
+    if minh:
+        lines = ("Bạn thử nhìn vào chiếc điện thoại trên bàn nhé.", "Bạn thấy màu xanh này thế nào?",
+                 "Đây là phần mặt lưng của máy.", "Bạn thích màu này hay màu đậm hơn?")
+    elif case=="swipe":
         image=ROOT/"output/pilot/phone-actions-01/swipe/fixture.png"
         lines=("Bạn thấy màn hình này thế nào?", "Mình đang cầm máy theo chiều dọc.",
                "Giờ mình vuốt lên trên màn hình để bạn xem nhé.", "Bạn thường dùng một hay hai tay?")
@@ -93,21 +102,28 @@ def render_one(folder, name, config, quality, recording, shirt=False, case=None)
     if voice.position != len(chunks):
         raise ValueError("Thừa đoạn giọng đọc khi đối chiếu.")
     images = [read_image(image.read_bytes())]
-    opts = direction.parse({"motion_quality":"enhanced", "product_interaction":"demonstrate"}, "demo")
+    presentation = "minh" if minh else "demo"
+    opts = direction.parse({} if minh else {"motion_quality":"enhanced",
+                                            "product_interaction":"demonstrate"}, presentation)
     settings = dict(name=title, group=group, timeline=timeline, tone="friendly", quality=quality,
-                    delivery="natural", presentation="demo", motion=opts,
-                    captions=True, music=False, highlight=True, faithful=True)
+                    delivery="natural", presentation=presentation, motion=opts,
+                    captions=not minh, music=False, highlight=True, faithful=True)
     job = Journal(folder, uuid4().hex)
     job.begin(images, settings)
     job.script(lambda: (title, lines, group))
     job.audio(spoken, notices)
     report = {}
     movie.render(images, title, lines, folder/(name+".mp4"), music=False,
-                 group=group, timeline=timeline, presentation="demo", quality=quality, motion_options=opts,
+                 group=group, timeline=timeline, presentation=presentation, captions=not minh,
+                 quality=quality, motion_options=opts,
                  journal=job, audit=report.update)
     with np.load(job.file("motion.npz"), allow_pickle=False) as a:
         joints = a["joints"][:, :6].copy() if "joints" in a else None
-        if config.get("LINH_KINETIC")=="1" and (joints is None or a["joints"].shape[1]!=17):
+        # Minh in Motion 2 has no Follow track. Do not invent a zero baseline.
+        if minh and config["LINH_ACTIONS"] == "0":
+            if joints is not None:
+                raise ValueError("Bản Minh gốc không được có chuyển động Follow.")
+        elif config.get("LINH_KINETIC")=="1" and (joints is None or a["joints"].shape[1]!=17):
             raise ValueError("Thiếu dự đoán chuyển động cổ tay.")
     with np.load(job.file("lips.npz"), allow_pickle=False) as a:
         lips = a["poses"].copy()
@@ -130,13 +146,20 @@ def compare_tracks(a, b):
                 mean_delta=np.abs(b-a).mean(axis=0).tolist())
 
 
-def check_pair(left, right, shirt=False):
-    for key in ("frames", "cuts", "angles", "renderer", "image_sha256", "pcm_sha256"):
+def check_pair(left, right, shirt=False, minh=False):
+    for key in ("frames", "cuts", "renderer", "image_sha256", "pcm_sha256"):
         if left[key] != right[key]:
             raise ValueError("Hai bản không cùng điều kiện dựng " + key)
     for key in ("code","assets","models","provider"):
         if left["versions"][key] != right["versions"][key]:
             raise ValueError("Mã hoặc tài nguyên thay đổi trong lúc dựng.")
+    if minh:
+        for report in (left, right):
+            if report.get("host_surfaces") != ["minh"] or "pickup" in report.get("angles", ()):
+                raise ValueError("Cặp Minh cần cảnh chỉ sản phẩm trên bàn, không nhấc máy.")
+        return
+    if left["angles"] != right["angles"]:
+        raise ValueError("Hai bản không cùng điều kiện dựng angles")
     if shirt:
         if "adjust" not in left["angles"] or left["source"] != "recording":
             raise ValueError("Bản so sánh thiếu cảnh mặc áo hoặc bản thu.")
@@ -163,7 +186,7 @@ def paired_subtitles(first, second, source=None):
     return source  # Preserve the original encoding, line endings and final newline.
 
 
-def exports(folder, out, count, size, shirt=False):
+def exports(folder, out, count, size, shirt=False, minh=False):
     from checkpoints import checksum
     from pilot.retime import inspect
     a, b = (folder/(n+".mp4") for n in ("before", "trial"))
@@ -195,6 +218,9 @@ def exports(folder, out, count, size, shirt=False):
         comment = text+" · Voice Piper vi_VN-vais1000-medium / VAIS-1000 (CC BY 4.0) https://creativecommons.org/licenses/by/4.0/"
         if shirt:
             comment = text+" · Voice VieNeu-TTS-v3-Turbo (Đoan Trang) · SRT input"
+        elif minh:
+            from everyday import CREDIT
+            comment = text+" · "+CREDIT
         bitrate = "5M" if dims[0]==720 else "10M"
         subprocess.run(["ffmpeg","-n","-nostdin","-v","error",*inputs,"-filter_complex",graph,
                         "-map","[v]","-map","0:a:0","-c:a","copy","-c:v","libx264","-threads","4",
@@ -224,13 +250,17 @@ def main():
     parser.add_argument("--shirt", action="store_true", help="Use the local red shirt, SRT and WAV.")
     parser.add_argument("--refined", action="store_true", help="Use the validated Motion configuration.")
     parser.add_argument("--motion2", action="store_true", help="Compare Motion 1 and Motion 2.")
-    parser.add_argument("--case", choices=("ear", "transfer", "bottle", "swipe"))
+    parser.add_argument("--motion3", action="store_true", help="Compare Motion 2 and Motion 3.")
+    parser.add_argument("--case", choices=("ear", "transfer", "bottle", "swipe", "minh"))
 
     args = parser.parse_args()
-    if args.refined and args.motion2:
-        parser.error("Chọn riêng --motion2 hoặc --refined.")
-    if (args.refined or args.motion2) and (args.body or args.lips or args.grip):
-        parser.error("Chọn riêng --refined hoặc các cờ của lần thử trước.")
+    minh = args.case == "minh"
+    if minh and not args.motion3:
+        parser.error("Cặp Minh chỉ dùng với --motion3.")
+    if sum((args.refined, args.motion2, args.motion3)) > 1:
+        parser.error("Chỉ chọn một trong --refined, --motion2 và --motion3.")
+    if (args.refined or args.motion2 or args.motion3) and (args.body or args.lips or args.grip):
+        parser.error("Không kết hợp cấu hình Motion với các cờ mô hình riêng.")
     if args.case and args.shirt:
         parser.error("Chỉ dùng một sản phẩm trong mỗi cặp.")
     if args.shirt:
@@ -239,20 +269,24 @@ def main():
         for name in ("voice.wav", "voice.srt", "source.png"):
             if not (ROOT/"output"/"pilot"/"shirt"/name).is_file():
                 parser.error("Thiếu tệp output/pilot/shirt/" + name)
-    if not (args.body or args.lips or args.grip or args.refined or args.motion2):
+    if not (args.body or args.lips or args.grip or args.refined or args.motion2 or args.motion3):
         parser.error("Hãy chọn ít nhất một mô hình thử.")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     baseline = dict(LINH_BODY_MODEL="base", LINH_LIP_MODEL="base", LINH_REACH_MODEL="best", LINH_KINETIC="0")
+    baseline["LINH_ACTIONS"] = "0"
     trial = dict(baseline)
     for enabled, key in [(args.body,"LINH_BODY_MODEL"), (args.lips,"LINH_LIP_MODEL"),
                          (args.grip,"LINH_REACH_MODEL")]:
         if enabled:
             trial[key] = "trial"
-    if args.motion2:
+    if args.motion2 or args.motion3:
         from launch import MOTION_MODELS
         baseline.update(MOTION_MODELS)
         trial.update(MOTION_MODELS, LINH_KINETIC="1")
+        if args.motion3:
+            baseline.update(LINH_KINETIC="1", LINH_ACTIONS="0")
+            trial.update(LINH_ACTIONS="3")
     if args.refined:
         from launch import MOTION_MODELS
         trial.update(MOTION_MODELS)
@@ -267,12 +301,15 @@ def main():
         print("A", left["frames"], left["seconds"], flush=True)
         right, joints_b, lips_b, _ = run("trial", trial, recorded)
         print("B", right["frames"], right["seconds"], flush=True)
-        check_pair(left, right, args.shirt)
-        if args.motion2:
-            if left["versions"]["kinetic"] or not right["versions"]["kinetic"]:
+        check_pair(left, right, args.shirt, minh)
+        if args.motion2 or args.motion3:
+            if left["versions"]["kinetic"] != args.motion3 or not right["versions"]["kinetic"]:
                 raise ValueError("Sai phiên bản Motion.")
+            if args.motion3 and (left["versions"]["actions"] is not False or
+                                 right["versions"]["actions"] is not True):
+                raise ValueError("Không kích hoạt đúng Motion 3.")
             np.testing.assert_array_equal(lips_a,lips_b)
-        if args.case:
+        if args.case and not minh:
             for report in (left,right):
                 motion=report["motion_v3"]
                 if args.case=="bottle":
@@ -280,12 +317,14 @@ def main():
                         raise ValueError("Chưa nhận diện tay cầm chai.")
                 elif motion.get("phone_action",{}).get("action")!=args.case:
                     raise ValueError("Thiếu động tác điện thoại cần so sánh.")
-        if joints_a is None or joints_b is None:
+        if (not minh and joints_a is None) or joints_b is None:
             raise ValueError("Thiếu chuyển động thân và cổ.")
         metrics = dict(before=left, trial=right, settings=trial,
-                       joints_rad=compare_tracks(joints_a, joints_b),
+                       joints_rad=None if minh else compare_tracks(joints_a, joints_b),
                        lips=compare_tracks(lips_a, lips_b))
-        metrics.update(exports(work, out, left["frames"], PROFILES[args.quality][0], args.shirt))
+        if args.motion3:
+            metrics["baseline_settings"] = baseline
+        metrics.update(exports(work, out, left["frames"], PROFILES[args.quality][0], args.shirt, minh))
         write(out/"checks.json", metrics)
     print(out)
 

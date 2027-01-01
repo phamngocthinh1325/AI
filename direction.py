@@ -37,6 +37,7 @@ def casting(options, piece, kind, images, speech, picks, warnings):
     from phone_grip import fit, is_wrap
     from presentation import isolate
     from scenes import predict
+    from gesture_timing import enabled as actions
     policy=options["interaction"]
     def choose(view):
         if kind=="phone":
@@ -62,6 +63,25 @@ def casting(options, piece, kind, images, speech, picks, warnings):
     wants=policy in ("hold","demonstrate") or (
         policy=="auto" and (is_wrap(plan) or options["style"]=="demonstration" or
                             bool(MANIPULATE.search(text))))
+    if actions() and policy not in ("none","table"):
+        from action_plan import forbidden, cue
+        entries=speech.words or speech.captions
+        def veto(*kinds):
+            return forbidden(entries,kinds,0.,speech.duration)
+        if "listen" in picks and (veto("wear") or veto("contact")):
+            for key in ("listen","adjust","side","portrait"):
+                picks.pop(key,None)
+            warnings.append("Bỏ cảnh đeo hoặc mặc theo yêu cầu trong lời đọc.")
+        if veto("grip") or veto("lift") or veto("contact"):
+            picks.pop("palm",None)
+            warnings.append("Lời thoại yêu cầu tránh cầm hoặc nhấc. Bỏ cảnh cầm sản phẩm.")
+            wants=False
+        elif policy=="auto" and not is_wrap(plan) and options["style"]!="demonstration":
+            wants=cue(entries,("grip","lift","turn"),0.,speech.duration) is not None
+        if veto("turn"):
+            plan["no_rotate"]=True
+        if veto("touch"):
+            picks.pop("adjust",None)
     enabled=plan["accepted"] and wants and speech.duration>=7.6
     if policy in ("none","table"):
         msg="Giới thiệu bên cạnh ảnh gốc." if policy=="none" else "Sản phẩm đứng trên bàn, xen kẽ cận cảnh."
@@ -77,9 +97,13 @@ def casting(options, piece, kind, images, speech, picks, warnings):
                 del picks[key]
     elif enabled:
         msg=plan["reason"]+" Nhấc và giữ trên tay." if policy=="hold" else plan["reason"]+" Nhấc, xoay nhẹ và đặt xuống."
+        if plan.get("no_rotate"):
+            msg=plan["reason"]+" Giữ thẳng sản phẩm theo lời đọc."
         if is_wrap(plan):
             msg=plan["reason"]+(" Giữ ổn định." if policy=="hold" else " Nâng và nghiêng nhẹ theo lời đọc.")
-            if policy!="hold":
+            if plan.get("no_rotate"):
+                msg=plan["reason"]+" Giữ góc máy cố định theo lời đọc."
+            elif policy!="hold":
                 import phone_actions
                 pick=phone_actions.choose(candidates,speech,warnings)
                 if pick:
@@ -151,6 +175,11 @@ def check_lift(shot, plan):
         lowest=1.
         from phone_grip import is_wrap
         probes=(.295,.35,.413,.449,.51,.56,.622,.711,.747)
+        from gesture_timing import enabled
+        if enabled() and not is_wrap(plan):
+            p=plan["phases"]
+            knots=[p[k] for k in ("grip","lift","present","rotate","return","release")]
+            probes=tuple(sorted(set((*probes,*knots,*[(a+b)/2 for a,b in zip(knots,knots[1:])]))))
         if is_wrap(plan):
             event=plan.get("event",{})
             start,end=plan.get("cut",[0.,1.])

@@ -432,7 +432,14 @@ class Camera:
         action = self.action or Action(seconds+.40-f, seconds+.68-f, .4, .32)
         self.fbo.use()
         self.fbo.clear()
-        delta = abs(action.hold(seconds+.5*frame_time)-action.hold(seconds-.5*frame_time))
+        progress=action.hold
+        if self.gesture==13 and self.arm and self.follow is not None:
+            from gesture_timing import enabled
+            if enabled():
+                from filming import pad_motion
+                def progress(t):
+                    return pad_motion(action,t)[0]
+        delta = abs(progress(seconds+.5*frame_time)-progress(seconds-.5*frame_time))
         if self.arm and self.arm.distance:
             trace = action.trace_progress
             speed = min(self.arm.distance, 250*(action.release-action.contact))

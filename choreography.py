@@ -7,7 +7,8 @@ import numpy as np
 
 from coupling import spring, selected as body_model
 from direction import INTENSITIES
-from motion import action_for, spoken_phrases
+from motion import scheduled_action, spoken_phrases
+import gesture_timing
 from prosody import fundamental
 from speech import envelope
 
@@ -125,6 +126,11 @@ class Choreography:
         t=np.arange(math.ceil(speech.duration*30))/30.
         self.events=[]
         balanced=body_model()=="balanced"
+        advanced=gesture_timing.enabled()
+        vetoed=set()
+        if advanced:
+            from action_plan import events
+            vetoed={at for at,_,neg in events(speech.words) if neg}
         arm_delta=np.zeros((len(t),2))
         self.beats=[]
         amplitude=envelope(speech.samples,speech.rate)
@@ -255,6 +261,8 @@ class Choreography:
                 if closing:
                     intent="return"
                     bonus=.55 if w in {"bạn","thích","chọn","sao","nhé"} else 0.
+                if advanced and (u+v)*.5 in vetoed:
+                    continue
                 if center<a+.53 or center>b-.36:
                     continue
                 candidates.append((stress+bonus,center,stress,w,intent,float(pitch[peak])))
@@ -344,7 +352,14 @@ class Choreography:
                 self.events.append(dict(intent="look_to_grip",eye=round(start,3),
                                         head=round(start+.13,3),at=round(a,3)))
             elif shot.coordinated_wear and shot.interaction in ("neckline","collar"):
-                action=action_for(shot,a,b,speech.words or speech.captions,tone)
+                action=scheduled_action(shot,a,b,speech,tone)
+                if action.release<a:
+                    continue
+                if advanced:
+                    travel=np.array([action.hold(s) for s in t])
+                    arm_delta[:,1]+=.24*travel
+                    lean+=.12*body*travel
+                    settling=np.maximum(settling,.75*travel)
                 start=max(a,action.contact-action.lift-.16)
                 stop=min(action.release,action.contact+.34)
                 eye=hold(t,start,start+.13,stop,stop+.19)
@@ -352,6 +367,28 @@ class Choreography:
                 side=-.30
                 self.events.append(dict(intent="look_to_collar",eye=round(start,3),
                                         head=round(start+.12,3),at=round(action.contact,3)))
+            elif advanced and shot.gesture==13 and shot.interaction=="ear":
+                from filming import pad_motion
+                action=scheduled_action(shot,a,b,speech,tone)
+                if action.release<a:
+                    continue
+                start=max(a,action.contact-action.lift-.14)
+                at=action.contact
+                ids=np.flatnonzero((t>=start)&(t<=b))
+                pad=np.zeros_like(t)
+                pad[ids]=[pad_motion(action,s)[0] for s in t[ids]]
+                arm_delta[:,1]+=.34*pad
+                # Tilt towards the pad. Keep looking outwards during the hold.
+                glance=hold(t,start,start+.12,at-.15,at+.21)
+                bearing=bearing*(1.-glance)-.27*glance
+                focus=np.maximum(focus,.16*glance)
+                target=target*(1.-pad)-.21*pad
+                tilt-=.034*pad
+                lean+=.11*body*pad
+                settling=np.maximum(settling,.8*pad)
+                self.events.append(dict(intent="adjust_pad",eye=round(start,3),
+                                        head=round(start+.14,3),at=round(at,3)))
+                continue
             else:
                 continue
             bearing=bearing*(1.-eye)+side*eye

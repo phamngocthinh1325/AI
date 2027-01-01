@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 
 from prosody import head_track
+from gesture_timing import enabled
 
 
 @dataclass(frozen=True)
@@ -242,9 +243,26 @@ class Action:
     lower: float
 
     def trace_progress(self, time):
-        return ease((time-self.contact)/max(self.release-self.contact, .001))
+        duration = max(self.release-self.contact, .001)
+        u = (time-self.contact)/duration
+        if enabled() and 0. < u < 1.:
+            from flight import progress
+            return progress(u, duration)
+        return ease(u)
 
     def hold(self, time, lead=0., rise=None, fall=None):
+        # Only unconstrained hand travel uses the measured wrist clock.
+        # Eyes, neck and posture retain their independent anticipation.
+        if rise is None and fall is None and enabled():
+            from flight import progress
+            t = time+lead
+            if t <= self.contact-self.lift or t >= self.release+self.lower:
+                return 0.
+            if t < self.contact:
+                return progress(1.+(t-self.contact)/self.lift, self.lift)
+            if t > self.release:
+                return 1.-progress((t-self.release)/self.lower, self.lower)
+            return 1.
         return (ease(1.+(time+lead-self.contact)/(rise or self.lift)) *
                 ease(1.-(time+lead-self.release)/(fall or self.lower)))
 
@@ -271,6 +289,42 @@ def action_for(shot, start, end, captions, tone):
     target = min(landmarks, key=lambda t: abs(t-preferred), default=preferred)
     contact = max(start+lift+.18*speed, min(target, end-lower-.64*speed))
     release = min(end-lower-.08*speed, contact+min(1.46*tempo, length*.33))
+    return Action(contact, release, lift, lower)
+
+
+def scheduled_action(shot, start, end, speech, tone):
+    """Use the same contact, release and reach clocks for pose and rendering."""
+    entries = speech.words or speech.captions
+    action = action_for(shot, start, end, entries, tone)
+    duration = end-start
+    if shot.gesture == 13 and shot.interaction == "ear":
+        event = next((a for a,b,w in speech.words if start <= a < end and
+                      w.casefold().strip(".,!?") in ("đệm","ôm","đeo","chạm","chỉnh")), action.contact)
+        speed = min(1., duration/2.72)
+        hit = max(start+.86*speed, min(event, end-1.57*speed))
+        action = Action(hit, min(end-.80*speed,hit+1.15), .71*speed, .72*speed)
+    kinds = {"ear": ("wear","touch"), "point": ("point",),
+             "collar": ("touch","wear"), "neckline": ("touch","wear")}.get(shot.interaction)
+    if not enabled() or not kinds:
+        return action
+    from action_plan import cue, forbidden
+    if forbidden(entries, kinds, start, end):
+        return Action(start-4., start-3., .5, .5)
+    target = cue(entries, kinds, start, end)
+    if target is None:
+        target = action.contact
+    if duration < 1.45:
+        return action
+    # Match the rate of the spoken phrase within bounded travel times.
+    spans = [(b-a)/len(w.split()) for a,b,w in entries
+             if w.strip() and b>a and a <= target+.65 and b >= target-.65]
+    tempo = min(1.14, max(.88, .76+float(np.median(spans)))) if spans else 1.
+    lift = min(.86, max(.65, action.lift*tempo), duration*.26)
+    lower = min(.88, max(.70, action.lower*tempo), duration*.28)
+    earliest = start+max(.55, lift+.10)
+    latest = end-lower-.08-min(.45,duration*.18)
+    contact = max(earliest, min(target, latest))
+    release = min(end-lower-.08, contact+min(1.15*tempo,duration*.32))
     return Action(contact, release, lift, lower)
 
 

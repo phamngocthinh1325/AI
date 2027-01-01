@@ -18,7 +18,8 @@ from subtitles import write_captions
 from quality import PROFILES, preflight, verify
 from runtime_support import encoder_guard, retry_io
 
-from motion import action_for, performance, ease
+from motion import scheduled_action, performance, ease
+import gesture_timing
 from presentation import DETAIL_WIDTH
 from scenes import Camera, SIZE, plates
 from speech import narrate
@@ -95,8 +96,22 @@ def motion_tracks(shots,speech,tone,cues=None):
                                  expressive=any(bool(s.direction) for s in shots),
                                  blink_schedule=getattr(cues,"blinks",None)))
     follow=None
-    if any(s.coordinated_wear or s.gesture in (12,13,14,15) for s in shots):
-        follow=Follow(cues or presenter.Performance(speech),expressions,FPS)
+    extra=gesture_timing.enabled()
+    if any(s.coordinated_wear or s.gesture in (12,13,14,15) or
+           (extra and s.portrait=="minh") for s in shots):
+        cues=cues or presenter.Performance(speech)
+        if extra and not hasattr(cues,"goals"):
+            # Flow and Minh have salience beats but no demo choreography.
+            from speech import envelope
+            from choreography import Accent
+            from kinetic import speech_plan
+            energy=envelope(speech.samples,speech.rate)
+            energy=np.clip(energy/max(.002,np.percentile(energy,94)),0.,1.3)
+            t=np.arange(len(expressions))/FPS
+            beats=[Accent(e.time,e.weight,e.time+e.hold,e.side,"",
+                          "detail" if e.detail else "accent") for e in cues.beats]
+            cues.goals=speech_plan(t,energy,beats,.86,np.zeros_like(t))
+        follow=Follow(cues,expressions,FPS)
     return expressions,follow
 
 
@@ -157,17 +172,7 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                         outgoing = Image.frombytes("RGBA",size,bytes(pixels))
                         first = i
                 update(30+round(61*t/speech.duration), f"Dựng cảnh {shot+1}/{len(shots)}")
-                action = action_for(shots[shot], cuts[shot], cuts[shot+1], speech.words or speech.captions, tone)
-                if shots[shot].gesture==13 and shots[shot].interaction=="ear":
-                    # Leave enough time at either side for wrist travel.
-                    from motion import Action
-                    start,end=cuts[shot:shot+2]
-                    duration=end-start
-                    event=next((a for a,b,w in speech.words if start<=a<end and
-                                w.casefold().strip(".,!?") in ("đệm","ôm","đeo","chạm","chỉnh")),action.contact)
-                    speed=min(1.,duration/2.72)
-                    hit=max(start+.86*speed,min(event,end-1.57*speed))
-                    action=Action(hit,min(end-.80*speed,hit+1.15),.71*speed,.72*speed)
+                action = scheduled_action(shots[shot],cuts[shot],cuts[shot+1],speech,tone)
                 cam.load(shots[shot], action)
                 pickup=None
                 if shots[shot].pickup or (shots[shot].gesture==12 and shots[shot].grasp):
@@ -175,7 +180,7 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                     pickup=Pickup(cam,shots[shot])
                 if shots[shot].portrait=="minh":
                     studio = studio or everyday.TableStage(cam)
-                    reach = everyday.Reach.for_speech(speech.words,cuts[shot],cuts[shot+1])
+                    reach = everyday.Reach.for_speech(speech.words,cuts[shot],cuts[shot+1],captions=speech.captions)
                 if shots[shot].gesture==12:
                     continuous = continuous or presenter.Presenter(cam,speech,cam.follow)
                 previous = shot
@@ -206,7 +211,7 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                 if pickup is not None:
                     pickup.draw(t, cam.program["beat"].value)
             elif shots[shot].portrait=="minh":
-                take = "photo" if shot==0 and cuts[1]>=1.45 else "return"
+                take = reach.take(shot,cuts[1])
                 studio.draw(take,t-cuts[shot],lips,expression,reach,
                             shots[shot].contact,clock=t)
             else:
@@ -321,6 +326,8 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                 models=dict(body=coupling.selected(),lips=cinema.selected(),reach=reach_model.selected())
                 if kinetic.enabled():
                     models["kinetic"]=True
+                if gesture_timing.enabled():
+                    models["actions"]=3
                 results["motion_v3"]=dict(shots[0].direction,events=cues.events,models=models)
                 for shot in shots:
                     if shot.grasp:

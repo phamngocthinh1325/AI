@@ -68,11 +68,12 @@ def open_photos(paths):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] in (["--motion"],["--motion2"]):
+    if sys.argv[1:2] in (["--motion"],["--motion2"],["--motion3"]):
         if running():
             sys.exit("Linh Studio đang chạy. Hãy hoàn tất các video, đóng phiên cũ rồi mở lại bản Motion.")
         os.environ.update(MOTION_MODELS)
-        os.environ["LINH_KINETIC"]="1" if sys.argv[1]=="--motion2" else "0"
+        os.environ["LINH_KINETIC"]="1" if sys.argv[1] in ("--motion2","--motion3") else "0"
+        os.environ["LINH_ACTIONS"]="3" if sys.argv[1]=="--motion3" else "0"
         del sys.argv[1]
         from ai import main
         main()

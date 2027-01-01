@@ -13,6 +13,8 @@ import numpy as np
 
 from phone_reach import phase, FINGER_SHA256, MOTION_SHA256
 import kinetic
+import gesture_timing
+import phone_timing
 import phone_cues
 
 ATLAS = Path(__file__).with_name("assets") / "phone_actions.npz"
@@ -57,6 +59,8 @@ def choose(views, speech, warnings):
             return None
         event = dict(action=action, at=at, view=index, side=target or "either",
                      model=MOTION_SHA256 if kinetic.enabled() else FINGER_SHA256)
+        if gesture_timing.enabled() and kinetic.enabled():
+            event["timing"] = phone_timing.DIGEST
         if action == "swipe":
             event["vector"] = phone_cues.axis(speech, at)
         return piece, dict(plan, event=event)
@@ -92,6 +96,8 @@ def window(event, duration, start, end):
 
 
 def reach(t):
+    if gesture_timing.enabled() and kinetic.enabled():
+        return phone_timing.progress(t)
     return phase(float(t), fingers=True, motion=kinetic.enabled())
 
 
@@ -111,12 +117,19 @@ def ear_contact(t):
 def swipe(t, vector):
     """Return tip location in device UV, distance from glass and wrist progress."""
     progress, wrist, *digits = reach(min((t+.97)/1.02, (1.67-t)/.82))
-    stroke = step(t, .12, .79)
+    if gesture_timing.enabled():
+        from flight import progress as travel
+        # Tip lands at .05 s. Leave a preload before moving along the glass.
+        stroke = travel((t-.08)/.71,.71)
+    else:
+        stroke = step(t, .12, .79)
     dx, dy = vector
     x = .54+dx*(stroke-.5)*.54+.03*math.sin(math.pi*stroke)
     y = .515+dy*(stroke-.5)*.375
     # Release the pad before the hand retracts.
-    height = .26*(1.-progress)+.08*step(t, .79, .93)
+    # Give the fingertip room to leave the glass before full retraction.
+    end = 1.02 if gesture_timing.enabled() else .93
+    height = .26*(1.-progress)+.08*step(t, .79, end)
     return x, y, height, progress, wrist, digits
 
 
@@ -125,7 +138,11 @@ def adjust(tr, event, t, wide, ear=None):
     x, y, width, height, pivot, yaw, roll, *tail = tr
     action = event["action"]
     if action == "transfer":
-        handover = step(t, -.44, .96)
+        if gesture_timing.enabled():
+            from flight import progress
+            handover = progress((t+.50)/1.52,1.52)
+        else:
+            handover = step(t, -.44, .96)
         if wide and t > 0:
             x = 655.-x
             yaw, roll = -yaw, -roll

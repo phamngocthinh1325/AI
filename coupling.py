@@ -101,7 +101,10 @@ class Follow:
         wrists=None
         if hasattr(performance,"goals"):
             import kinetic
+            import gesture_timing
             goals=convert(performance.goals,base,t)
+            if gesture_timing.enabled():
+                head=gesture_timing.retime(head)
             head,lift,wrists=kinetic.perform(head,lift,goals)
             for pose,turn in zip(self.samples,convert(head,t,base)):
                 old=pose["turn"]

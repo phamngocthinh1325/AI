@@ -54,7 +54,7 @@ def time_grip(plan, words, start, end, speech=None):
 
     rise = cue({"nâng", "cầm", "nhấc", "đưa"}, .21, .07, .39)
     detail = cue({"viền", "lưng"}, .56, rise+.195, .735)
-    turn = cue({"nghiêng", "xoay"}, detail, rise+.195, .735)
+    turn = detail if plan.get("no_rotate") else cue({"nghiêng", "xoay"}, detail, rise+.195, .735)
     plan["phases"] = dict(held=0., lift=rise, present=rise+.18, rotate=turn,
                           settle=turn+.16, rest=1.)
     plan["cut"] = [float(start), float(end)]
@@ -90,6 +90,8 @@ def pose(geo, u, plan, *, wide=False, beat=0.):
     lift = _step(u, rise-.062, p["present"])-.24*_step(u, .82, 1.15)
     inspect = _step(u, turn-.074, p["settle"])-.63*_step(u, turn+.16, 1.07)
     load = _step(u, -.22, .12)-_step(u, .9, 1.32)
+    if plan.get("no_rotate"):
+        inspect=0.
     if plan.get("accents"):
         now = u*(plan["cut"][1]-plan["cut"][0])
         beat += sum(amp*(_step(now, at-.46, at+.06)-_step(now, at+.06, at+.76))
@@ -108,6 +110,8 @@ def pose(geo, u, plan, *, wide=False, beat=0.):
         x = 343.+k*(-24.*lift+13.*inspect+4.*beat)
         base = 898.-k*(64.*lift+14.*inspect+7.*beat)
         roll = -.19-k*(.086*lift+.028*load+.016*beat)-.125*turn_scale*inspect
+    if plan.get("no_rotate"):
+        yaw,roll=0.,(-.06 if wide else -.19)
     h2 = w2*h/w
     # Independent pad loading, all in the same frame as the rigid phone.
     def pressure(delay):
