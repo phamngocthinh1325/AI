@@ -1,0 +1,26 @@
+{
+  "train": 120,
+  "test": 40,
+  "correct": {
+    "QUESTION": 7,
+    "GENERATE": 8,
+    "EDIT": 8,
+    "STATUS": 7,
+    "HISTORY": 8
+  },
+  "errors": [
+    [
+      "Don't render anything",
+      "QUESTION",
+      "STATUS",
+      0.277
+    ],
+    [
+      "Has rendering finished?",
+      "STATUS",
+      "QUESTION",
+      0.009
+    ]
+  ],
+  "sha256": "de3f0ab5f583e43894b16ce2ca934006929ba817faae1929ce279ac26a416601"
+}

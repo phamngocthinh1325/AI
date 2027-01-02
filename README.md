@@ -2,6 +2,31 @@
 
 Ứng dụng Windows dựng video review từ ảnh sản phẩm với hai nhân vật ảo, Linh và Minh. Video dọc mặc định 1080 × 1920, 30 hình/giây khi dựng trên máy, giọng nữ tiếng Việt, có tùy chọn nhạc nền và phụ đề.
 
+## Chat AI và dựng từ kịch bản
+
+Trên máy đã cài, đóng phiên cũ sau khi hoàn tất công việc. Mở PowerShell ở thư mục Linh Studio.
+
+```powershell
+Set-Location 'D:\ATN\AI'
+& '.\Linh Studio - Motion 3.cmd'
+```
+
+Chọn **Chat AI** ở trang chính hoặc mở [trang Chat trên máy](http://127.0.0.1:7860/chat). Chế độ Motion 3 dùng các bộ điều khiển tay và lời thoại đã huấn luyện. Máy mới cần làm theo mục **Cài trên máy Windows khác** bên dưới.
+
+1. Chọn **Dự án mới**, đính kèm từ 1 đến 5 ảnh JPG, PNG, WebP cùng sản phẩm, tối đa 10 MB mỗi ảnh. Ảnh tham chiếu ở mục riêng chỉ để người dùng đối chiếu. Nhập tên nếu khó nhận dạng. Chọn nháp 720p hoặc bản 1080p.
+2. Thử nhắn “Tạo video cho Linh mặc áo thun, chạm vào cổ áo rồi xoay nhẹ. Không nhạc.” Với ảnh mặt trước điện thoại, thử “Cho Linh cầm điện thoại và chỉ vào màn hình.” Dùng lời thoại dài hơn 8 giây để có đủ thời gian cho cận cảnh cầm. Cần ảnh đủ viền và đúng mặt sản phẩm.
+3. Có thể gửi TXT UTF-8 tối đa 600 ký tự hoặc nhập lời đọc sau `Kịch bản:`. Với Linh, dùng SRT tối đa 120 giây và bản thu tùy chọn tối đa 64 MB. Muốn đổi lời khi dùng bản thu, gửi lại SRT và âm thanh khớp hoặc thay bằng TXT. Khi đủ dữ liệu, lệnh dựng vào hàng đợi ngay. Thiếu ảnh thì gửi ảnh tiếp trong cùng dự án.
+4. Hỏi “Tiến độ thế nào?” hoặc “Xem lịch sử”. Thử “Giữ nguyên mọi thứ nhưng đổi sang giọng nhẹ nhàng.” hoặc nhấn **Sửa lời** ở một cảnh. Lệnh sửa tác động lên phiên bản mới nhất. Hệ thống dựng phiên bản mới và căn lại mốc theo lời mới. Phiên bản trước vẫn có trong danh sách.
+5. Xem cảnh và cảnh báo, tải MP4, SRT, ảnh bìa hoặc JSON. Nếu bị gián đoạn, mở lại đúng phiên bản và cấu hình rồi chọn tiếp tục trong dự án. Không thay trọng số giữa lượt dựng. Dữ liệu hội thoại và tệp đính kèm nằm tại `output/.chat`, mốc lưu tại `output/.resume` và thành phẩm tại `output`. Máy dùng chung cần bảo vệ quyền truy cập các thư mục này.
+
+### Cấu hình ngoại tuyến
+
+Ứng dụng mặc định dùng bộ phân loại Việt–Anh cục bộ, quy tắc chỉ dẫn và lời tiếng Việt qua Piper. Không cần API key. Khi cần thêm trợ lý văn bản, sao chép `.env.example` thành `.env` nếu chưa có, đặt `LINH_LLM_PROVIDER=openai-compatible`, `LINH_LLM_BASE_URL` trỏ tới máy chủ do bạn quản lý ở 127.0.0.1 hoặc [::1] kèm đường dẫn gốc API, `LINH_LLM_MODEL` và nếu cần `LINH_LLM_API_KEY`. Chỉ dùng máy chủ thực sự xử lý tại chỗ. Khởi động lại để đọc cấu hình. Adapter gửi nội dung tin hiện tại, không gửi các tệp. Nó dùng [giao thức Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) để trả lời và gợi ý góc nhìn có giới hạn. Đặt lại `LINH_LLM_PROVIDER=offline` để tắt.
+
+Bộ lọc chuyển động phụ là tùy chọn. Trước khi mở ứng dụng, dùng `$env:LINH_CONTINUITY='residual'` để thử, `$env:LINH_CONTINUITY='1'` để dùng lại trọng số mặc định. Bộ dựng 2.5D không tạo chuyển động đi bộ, góc sau chưa có ảnh hay video điện ảnh tạo sinh. Mỗi clip chỉ hỗ trợ một thao tác điện thoại chính. Chưa có kiểm tra hình học tay 3D hay bộ chấm điểm giống người.
+
+[Xem kiến trúc và kiểm thử](ARCHITECTURE_UPGRADE.md) · [Huấn luyện và đối chiếu](CHAT_TRAINING.md)
+
 ## Chuyển động và thao tác sản phẩm
 
 Đóng phiên cũ, mở `Linh Studio - Motion 3.cmd` để dùng bộ trọng số ngoại tuyến cho đầu, thân, cổ và cổ tay. Để thử với điện thoại, chọn **Nhiều góc · Dùng thử → Nâng cao → Minh họa cách dùng**. Dùng ảnh mặt màn hình cho động tác vuốt. Với áo, giữ **Mặc thử trên Linh** và nhắc đến cổ áo trong câu đủ dài để kiểm tra động tác chạm.

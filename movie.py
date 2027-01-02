@@ -181,6 +181,9 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                 if shots[shot].portrait=="minh":
                     studio = studio or everyday.TableStage(cam)
                     reach = everyday.Reach.for_speech(speech.words,cuts[shot],cuts[shot+1],captions=speech.captions)
+                    if "requested" in (shots[shot].direction or {}):
+                        from directed import minh_reach
+                        reach = minh_reach(shots[shot], reach, cuts[shot], cuts[shot+1], shot)
                 if shots[shot].gesture==12:
                     continuous = continuous or presenter.Presenter(cam,speech,cam.follow)
                 previous = shot
@@ -245,7 +248,7 @@ def work_files(parent):
 def render(images, title, lines, dest, tone="friendly", captions=True, music=True,
            update=lambda *args: None, *, group="other", sample=None, delivery="natural",
            presentation="auto", report=None, quality="standard", highlight=True,
-           faithful=True, audit=None, timeline=None, journal=None, motion_options=None, try_on=False):
+           faithful=True, audit=None, timeline=None, journal=None, motion_options=None, try_on=False, preview=None):
     if quality not in PROFILES:
         raise ValueError("Cấu hình xuất video không hợp lệ.")
     size,mbps = PROFILES[quality]
@@ -261,6 +264,10 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
         sample=None
         if len(images)!=1:
             raise ValueError("Quay liền cảnh cần đúng một ảnh. Tắt chế độ này để dùng nhiều ảnh.")
+    director = (motion_options or {}).get("director")
+    if director:
+        import directed
+        motion_options, try_on = directed.configure(motion_options, group, title, try_on)
     wearing = ""
     fixed = flow
     if (try_on and not sample and presentation in ("auto","demo","flow")
@@ -282,7 +289,8 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             speech,notices=journal.speech()
         elif timeline is None:
             update(14, "Tổng hợp giọng nam tiếng Việt" if male else "Tổng hợp giọng nữ tiếng Việt")
-            speech = narrate(lines,tone,delivery,speaker=everyday.speaker() if male else None)
+            speech = narrate(lines,tone,delivery,speaker=everyday.speaker() if male else None,
+                             **({"directed": True} if director else {}))
         else:
             update(14,"Căn khẩu hình theo tệp SRT")
             speech=timed.speech_from_timeline(timeline,tone,delivery,folder,notices,update)
@@ -327,6 +335,9 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
         if not cached:
             if not demo:
                 plan = shot_plan(shots,speech,sample)
+            if director:
+                shots = [directed.tag(shot, i, director) for i, shot in enumerate(plan[0])]
+                plan = shots, plan[1]
             if journal:
                 journal.characters(plan,mode,angles,notices,masked)
         results = preflight(speech,lines,*plan,images,mode,sample)
@@ -349,7 +360,7 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                     models["sleeves"] = drape.selected()
                 import continuity
                 if continuity.enabled():
-                    models["continuity"]=True
+                    models["continuity"]="residual" if continuity.residual_enabled() else True
                 if kinetic.enabled():
                     models["kinetic"]=True
                 if gesture_timing.enabled():
@@ -371,6 +382,11 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                 results["warnings"].append("Đã tách nền khi đặt trên bàn. Kiểm tra viền sản phẩm và tỷ lệ minh họa.")
             if plan[1][1]<1.45:
                 results["warnings"].append("Lời đọc quá ngắn để thực hiện trọn động tác chỉ tay.")
+        if director:
+            results["storyboard"] = directed.storyboard(
+                plan, speech, tone, male, director, cues, results["warnings"])
+            if preview:
+                preview(results["storyboard"],speech.duration)
         total=ceil(speech.duration*FPS)
         def tracks():
             return motion_tracks(shots,speech,tone,cues)
@@ -397,6 +413,8 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             credit = "Original uploaded audio / Linh Studio"
         if not journal or not journal.has("encode"):
             speech.save(wav, music)
+            if director and director.get("sound_effects"):
+                directed.add_contacts(wav, speech, results["storyboard"])
         filters = [view,"scale=in_range=full:out_range=tv:out_color_matrix=bt709","format=yuv420p"]
         if captions:
             cues = list(timed.display_cues(speech)) if timeline else speech.captions

@@ -84,7 +84,8 @@ def versions():
     for p in sorted(root.glob("*.py")):
         if not p.name.startswith(("train_","test_","build_")):
             source.update(p.read_bytes())
-    return dict(schema=2,sleeves=drape.selected(),continuity=continuity.enabled(),code=source.hexdigest(),kinetic=kinetic.enabled(),
+    return dict(schema=2,sleeves=drape.selected(),continuity=continuity.enabled(),
+                residual=continuity.residual_enabled(),code=source.hexdigest(),kinetic=kinetic.enabled(),
                 actions=gesture_timing.enabled(),onnxruntime=onnxruntime.__version__,
                 provider="CPUExecutionProvider",reach=reach_model.selected(),
                 body=coupling.selected(),lips=cinema.selected(),

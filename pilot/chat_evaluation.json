@@ -1,0 +1,617 @@
+{
+  "baseline": "e8cbe9254bb965c2d0b9bd828706853d808051a8c2c5ec2e942917e6e2eb8aed",
+  "candidate": "111898584066048dd046814b779380cce7366e2b77c4bf42243848f7098883b1",
+  "projected": true,
+  "cases": {
+    "shirt": {
+      "frames": 454,
+      "av_ms": 13,
+      "seconds": [
+        35.339,
+        36.361
+      ],
+      "warnings": [
+        "Ướm thử có thể làm thay đổi tỷ lệ hoặc che một phần họa tiết. Đối chiếu với ảnh gốc.",
+        "Ảnh nguồn nhỏ có thể mờ khi quay cận.",
+        "Đã căn theo bản thu. Kiểm tra lại các âm ngắn nếu lời khác SRT hoặc có nhạc lẫn trong giọng."
+      ],
+      "relative_percent": {
+        "turn": {
+          "range_rms": -0.079,
+          "speed": -0.481,
+          "acceleration": -1.204,
+          "jerk": -1.703
+        },
+        "gaze": {
+          "range_rms": -0.001,
+          "speed": -0.006,
+          "acceleration": -0.002,
+          "jerk": -0.0
+        },
+        "posture": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "affect": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "chest": {
+          "range_rms": -0.068,
+          "speed": -0.419,
+          "acceleration": -1.629,
+          "jerk": -2.888
+        },
+        "neck": {
+          "range_rms": -0.088,
+          "speed": -0.574,
+          "acceleration": -1.767,
+          "jerk": -2.763
+        },
+        "hair": {
+          "range_rms": -0.392,
+          "speed": -1.064,
+          "acceleration": -1.612,
+          "jerk": -1.971
+        },
+        "wrists": {
+          "range_rms": -0.083,
+          "speed": -0.441,
+          "acceleration": -1.144,
+          "jerk": -2.171
+        },
+        "fabric": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        }
+      },
+      "video_sha256": {
+        "before": "e774057da446d2ee30f783aeea1c0fc53e3f5788d1975d89a01b5bcecce6ffae",
+        "after": "ff3a45c1e5455d312a97683e025e4dd6f804ab29f89e95fb07a88079f8765559"
+      },
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "inputs": {
+        "image": "dededfe7b9a4dfd548b9a91678121837c3403e99204b2c52058bf9f32fee1f46",
+        "pcm": "4bba8129b7420bf05c01354d84a1e04ef71ceec28f030a41e61a10a5495d54ca",
+        "srt": "a38577ba9aabfd7f1f3d03319137fe8f0cb8645d03bb95594b10350a1482bc11",
+        "cuts": [
+          0.0,
+          3.44,
+          7.44,
+          11.52,
+          15.12
+        ],
+        "mouth": "0ba436fe49ce055166550f215cccd80cce749d9b272fec6ddfb48bf86435ac87"
+      }
+    },
+    "swipe": {
+      "frames": 231,
+      "av_ms": 30,
+      "seconds": [
+        16.74,
+        18.621
+      ],
+      "warnings": [
+        "Lời đọc ngắn nên một số góc sản phẩm đã được lược bớt.",
+        "Cận cảnh dùng lưới tay mẫu và góc xoay giới hạn từ ảnh gốc. Kiểm tra ngón tay, tỷ lệ và viền."
+      ],
+      "relative_percent": {
+        "turn": {
+          "range_rms": -0.114,
+          "speed": -0.477,
+          "acceleration": -1.089,
+          "jerk": -1.533
+        },
+        "gaze": {
+          "range_rms": 0.003,
+          "speed": -0.001,
+          "acceleration": -0.003,
+          "jerk": -0.001
+        },
+        "posture": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "affect": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "chest": {
+          "range_rms": -0.114,
+          "speed": -0.563,
+          "acceleration": -1.663,
+          "jerk": -2.637
+        },
+        "neck": {
+          "range_rms": -0.155,
+          "speed": -0.704,
+          "acceleration": -1.802,
+          "jerk": -2.644
+        },
+        "hair": {
+          "range_rms": -0.458,
+          "speed": -1.014,
+          "acceleration": -1.472,
+          "jerk": -1.776
+        },
+        "wrists": {
+          "range_rms": -0.093,
+          "speed": -0.422,
+          "acceleration": -1.289,
+          "jerk": -2.808
+        }
+      },
+      "video_sha256": {
+        "before": "897eb3a584eae63f782381a61c8158cbbce8418e95887422fc19c652d169b54f",
+        "after": "74ae3a0ee97fd7543fb00e6914d029813f78aac7a60eecd95334a3611fa766ba"
+      },
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "inputs": {
+        "image": "259dd7172002a1538270d3f4b1ec96a6ba46e38d6ba149c18e8070685f9141a5",
+        "pcm": "adfc4eee72677fa8b0ca6767982ae3ce01f1fd3d28e56966340d39366d56e4af",
+        "srt": "560f8345f31c0ea994eedfc922b29a89f4045488acc8d8433341c9e1b079ad52",
+        "cuts": [
+          0.0,
+          2.024,
+          6.129,
+          7.67
+        ],
+        "mouth": "5903c6194f33edf1e0b47d618b02ccddead2fac39e0ac27594819457fe3955c0"
+      }
+    },
+    "transfer": {
+      "frames": 305,
+      "av_ms": 9,
+      "seconds": [
+        20.511,
+        18.35
+      ],
+      "warnings": [
+        "Ảnh nguồn nhỏ có thể mờ khi quay cận.",
+        "Lời đọc ngắn nên một số góc sản phẩm đã được lược bớt.",
+        "Cận cảnh dùng lưới tay mẫu và góc xoay giới hạn từ ảnh gốc. Kiểm tra ngón tay, tỷ lệ và viền."
+      ],
+      "relative_percent": {
+        "turn": {
+          "range_rms": -0.067,
+          "speed": -0.481,
+          "acceleration": -1.243,
+          "jerk": -1.726
+        },
+        "gaze": {
+          "range_rms": 0.001,
+          "speed": -0.001,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "posture": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "affect": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "chest": {
+          "range_rms": -0.046,
+          "speed": -0.397,
+          "acceleration": -1.455,
+          "jerk": -2.496
+        },
+        "neck": {
+          "range_rms": -0.077,
+          "speed": -0.571,
+          "acceleration": -1.736,
+          "jerk": -2.595
+        },
+        "hair": {
+          "range_rms": -0.533,
+          "speed": -1.19,
+          "acceleration": -1.662,
+          "jerk": -1.979
+        },
+        "wrists": {
+          "range_rms": -0.061,
+          "speed": -0.344,
+          "acceleration": -1.452,
+          "jerk": -2.695
+        }
+      },
+      "video_sha256": {
+        "before": "42763379f03d0b2f89d3cb27b2313ab82389dc1de04add59e87cfb52e732c0f1",
+        "after": "d9b5f5187e2459a1ac2e7d32d283d763580f7ed060c50191fc15415dd00c1eb5"
+      },
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "inputs": {
+        "image": "be72822480272888bbfa4ec1ea884dc6d3a5005e22169fd5e0e4b000c769edae",
+        "pcm": "bab0eb6e7e91310e469b2cd31ed2263c84f420f1bf24e2872207ac6880d96a66",
+        "srt": "49e7566c38810df6f607998941e244aae3f7a61055bc2cb377fbc8d996179d5a",
+        "cuts": [
+          0.0,
+          1.871,
+          6.838,
+          10.158
+        ],
+        "mouth": "c764b7a7a55725cc04a4c3bd55af6d350c5228e5d9a11aa31df3f238aa6d1fc1"
+      }
+    },
+    "ear": {
+      "frames": 285,
+      "av_ms": 30,
+      "seconds": [
+        17.818,
+        18.396
+      ],
+      "warnings": [
+        "Có cảnh dài hơn 5,5 giây. Có thể thêm ảnh ở góc khác.",
+        "Ảnh nguồn nhỏ có thể mờ khi quay cận.",
+        "Lời đọc ngắn nên một số góc sản phẩm đã được lược bớt.",
+        "Cận cảnh dùng lưới tay mẫu và góc xoay giới hạn từ ảnh gốc. Kiểm tra ngón tay, tỷ lệ và viền."
+      ],
+      "relative_percent": {
+        "turn": {
+          "range_rms": -0.089,
+          "speed": -0.549,
+          "acceleration": -1.256,
+          "jerk": -1.729
+        },
+        "gaze": {
+          "range_rms": 0.0,
+          "speed": 0.002,
+          "acceleration": 0.002,
+          "jerk": 0.001
+        },
+        "posture": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "affect": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "chest": {
+          "range_rms": -0.062,
+          "speed": -0.401,
+          "acceleration": -1.517,
+          "jerk": -2.795
+        },
+        "neck": {
+          "range_rms": -0.111,
+          "speed": -0.59,
+          "acceleration": -1.737,
+          "jerk": -2.656
+        },
+        "hair": {
+          "range_rms": -0.623,
+          "speed": -1.233,
+          "acceleration": -1.662,
+          "jerk": -2.008
+        },
+        "wrists": {
+          "range_rms": -0.061,
+          "speed": -0.346,
+          "acceleration": -1.394,
+          "jerk": -2.427
+        }
+      },
+      "video_sha256": {
+        "before": "17f6cca74d5d0015d57eb82cbd0a45dff1d85e6e4b1a041e88f2ad2410662aee",
+        "after": "20df6e8a5a952461f2ba7e75aa1c4257d320f818c30f31e197449954440a7bf5"
+      },
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "inputs": {
+        "image": "be72822480272888bbfa4ec1ea884dc6d3a5005e22169fd5e0e4b000c769edae",
+        "pcm": "aec2c4ee41ba3926af740681fa9409a547786bc011dcf8bdecd4d758a71c4e56",
+        "srt": "98e74739aa367f7da9f831211153a8290e1770feb014aa251350fb933c0e2efb",
+        "cuts": [
+          0.0,
+          1.3,
+          3.47,
+          9.471
+        ],
+        "mouth": "4424b0dfc6c26edb0d6991fb0db18e8a1c774a26b72246d768480a50cc8ad461"
+      }
+    },
+    "bottle": {
+      "frames": 257,
+      "av_ms": 27,
+      "seconds": [
+        16.302,
+        18.5
+      ],
+      "warnings": [
+        "Lời đọc ngắn nên một số góc sản phẩm đã được lược bớt.",
+        "Cận cảnh dùng lưới tay mẫu và góc xoay giới hạn từ ảnh gốc. Kiểm tra ngón tay, tỷ lệ và viền."
+      ],
+      "relative_percent": {
+        "turn": {
+          "range_rms": -0.119,
+          "speed": -0.59,
+          "acceleration": -1.247,
+          "jerk": -1.785
+        },
+        "gaze": {
+          "range_rms": -0.001,
+          "speed": -0.002,
+          "acceleration": -0.0,
+          "jerk": 0.0
+        },
+        "posture": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "affect": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "chest": {
+          "range_rms": -0.085,
+          "speed": -0.388,
+          "acceleration": -1.489,
+          "jerk": -2.855
+        },
+        "neck": {
+          "range_rms": -0.123,
+          "speed": -0.633,
+          "acceleration": -1.792,
+          "jerk": -2.67
+        },
+        "hair": {
+          "range_rms": -0.5,
+          "speed": -1.168,
+          "acceleration": -1.662,
+          "jerk": -2.162
+        },
+        "wrists": {
+          "range_rms": -0.07,
+          "speed": -0.333,
+          "acceleration": -1.282,
+          "jerk": -2.2
+        }
+      },
+      "video_sha256": {
+        "before": "2d0826f6ccc4c7cc4484977097b4e676175f1e535789120134cf30697c66ac2f",
+        "after": "26a0fe43ec98c8f2baec25000a0f2d9d0fe57223eee3881dc1e441818b9ef206"
+      },
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "inputs": {
+        "image": "a69a67913834cacc8d5a9e24690aef550313b7642ddf9afdbafdd2fa6b8f708a",
+        "pcm": "614b5f9e90ee0685e77dc0696aa19349e7266d973d4c4ffb266c86893e411dd6",
+        "srt": "9da9ef0fa82004c462acbe740c5fc5aea23451457615b277edbd3213b2b184aa",
+        "cuts": [
+          0.0,
+          2.06,
+          6.792,
+          8.54
+        ],
+        "mouth": "70eebb97f8814ec0925f12b30df99b3e5311939616430d28474ab956a042fb40"
+      }
+    },
+    "minh": {
+      "frames": 240,
+      "av_ms": 19,
+      "seconds": [
+        25.081,
+        23.074
+      ],
+      "warnings": [
+        "Ảnh nguồn nhỏ có thể mờ khi quay cận."
+      ],
+      "relative_percent": {
+        "turn": {
+          "range_rms": -0.087,
+          "speed": -0.497,
+          "acceleration": -1.347,
+          "jerk": -1.862
+        },
+        "gaze": {
+          "range_rms": 0.001,
+          "speed": -0.002,
+          "acceleration": -0.0,
+          "jerk": 0.0
+        },
+        "posture": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "affect": {
+          "range_rms": 0.0,
+          "speed": 0.0,
+          "acceleration": 0.0,
+          "jerk": 0.0
+        },
+        "chest": {
+          "range_rms": -0.096,
+          "speed": -0.502,
+          "acceleration": -1.787,
+          "jerk": -3.09
+        },
+        "neck": {
+          "range_rms": -0.134,
+          "speed": -0.62,
+          "acceleration": -1.84,
+          "jerk": -2.875
+        },
+        "hair": {
+          "range_rms": -0.403,
+          "speed": -1.177,
+          "acceleration": -1.74,
+          "jerk": -1.918
+        },
+        "wrists": {
+          "range_rms": -0.077,
+          "speed": -0.42,
+          "acceleration": -1.483,
+          "jerk": -3.65
+        }
+      },
+      "video_sha256": {
+        "before": "3aacbb2e7daf2e9b62c68cef66407da5e7adf787a14d0da62de63a5a32b9bc20",
+        "after": "6aa1424392a42798741504d97073513e943aa01bcad1a7cf799114c751277f2e"
+      },
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "inputs": {
+        "image": "be72822480272888bbfa4ec1ea884dc6d3a5005e22169fd5e0e4b000c769edae",
+        "pcm": "e534dff57b667f8af41dbd5bce370c7eab73f3e42919a098e98e915c9ad57769",
+        "srt": "94b3d5edae1d500b9ca68cb04054d1c4fa3aa205a48225cc5e2ff89717e48ee9",
+        "cuts": [
+          0.0,
+          2.467,
+          4.202,
+          5.911,
+          7.981
+        ],
+        "mouth": "78687cbe7b2b39c4cf02e2fd106c2b872b263ff8b97eab9acc9baa4b0d9f26cb"
+      }
+    }
+  },
+  "resumed_chat": {
+    "frames": 454,
+    "detected": 454,
+    "five_tips": 454,
+    "torso_measured": 316,
+    "source_width_ratio": 0.5711143695014663,
+    "source_red": [
+      227.0,
+      41.0,
+      53.0
+    ],
+    "source_gold": [
+      243.06533729316928,
+      192.6147645311837,
+      60.89775137887145
+    ],
+    "flags": {},
+    "flagged_frames_0based": {},
+    "passed": true,
+    "scenes": [
+      {
+        "first_frame": 0,
+        "frames": 104,
+        "detected": 104,
+        "torso_measured": 94,
+        "flags": {}
+      },
+      {
+        "first_frame": 104,
+        "frames": 120,
+        "detected": 120,
+        "torso_measured": 0,
+        "flags": {}
+      },
+      {
+        "first_frame": 224,
+        "frames": 122,
+        "detected": 122,
+        "torso_measured": 114,
+        "flags": {}
+      },
+      {
+        "first_frame": 346,
+        "frames": 108,
+        "detected": 108,
+        "torso_measured": 108,
+        "flags": {}
+      }
+    ],
+    "center_acceleration": [
+      0.0,
+      0.00208
+    ],
+    "iou": [
+      0.92637,
+      0.97445
+    ],
+    "area": [
+      0.01816,
+      0.06429
+    ],
+    "x": [
+      0.48493,
+      0.52533
+    ],
+    "y": [
+      0.58215,
+      0.66576
+    ],
+    "offset": [
+      0.01754,
+      0.03509
+    ],
+    "print_width_over_torso": [
+      0.58535,
+      0.62303
+    ],
+    "red_delta": [
+      1.0,
+      3.0
+    ],
+    "gold_delta": [
+      4.78423,
+      6.22114
+    ],
+    "cream_fraction": [
+      0.0,
+      0.02167
+    ],
+    "sleeve_cream": [
+      0.0,
+      0.0
+    ],
+    "center_step": [
+      0.0,
+      0.00425
+    ],
+    "scale_step": [
+      0.0,
+      0.02531
+    ],
+    "color_step": [
+      0.00247,
+      1.0
+    ],
+    "outline_iou": [
+      0.57489,
+      0.6538
+    ],
+    "video_sha256": "5d8a1360da4748331aa337ad0692fa8cccaa1eb446104afc746890733f6689a9",
+    "source_sha256": "dededfe7b9a4dfd548b9a91678121837c3403e99204b2c52058bf9f32fee1f46",
+    "cuts": [
+      0.0,
+      3.44,
+      7.44,
+      11.52,
+      15.12
+    ],
+    "inspection_width": 432,
+    "output_ok": true,
+    "av_start_ms": 0.0,
+    "av_duration_ms": 13.333
+  },
+  "resume_key": "5b645a05b04a42bca58e6d81f7705555",
+  "reused_frames": 120
+}

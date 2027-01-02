@@ -63,7 +63,13 @@ def correct(x,group,kernel=None):
     radius=np.zeros_like(x)
     radius[1:-1]=np.maximum(d[1:],d[:-1])
     bound=np.minimum(CAP[i],radius)
-    return x+np.clip(delta,-bound,bound)
+    stable=x+np.clip(delta,-bound,bound)
+    if kernel is None and residual_enabled():
+        # Single projection onto the bounds below. Clipping every stage
+        # independently would create a new cusp at direction reversals.
+        predicted=stable+np.einsum("tka,k->ta",descriptors(stable),residual_weights()[i])
+        return project_motion(x,stable,predicted,group)
+    return stable
 
 
 def sample_track(series,frame):
@@ -109,3 +115,59 @@ def at(samples,outputs,frame):
         value=sample_track(seq,t-left)
         result[key]=tuple(value) if seq.ndim>1 else float(value)
     return result,sample_track(outputs,t)
+
+
+RESIDUAL_DIGEST = "111898584066048dd046814b779380cce7366e2b77c4bf42243848f7098883b1"
+
+
+def residual_enabled():
+    return os.environ.get("LINH_CONTINUITY")=="residual"
+
+
+@lru_cache(maxsize=1)
+def residual_weights():
+    path=MODEL.with_name("studio_residual.npz")
+    try:
+        with path.open("rb") as stream:
+            raw=stream.read(8192)
+        if sha256(raw).hexdigest()!=RESIDUAL_DIGEST:
+            raise ValueError("digest")
+        with np.load(BytesIO(raw),allow_pickle=False) as data:
+            w=data["kernel"]
+        if w.shape!=(len(GROUPS),RADIUS) or not np.isfinite(w).all():
+            raise ValueError("shape")
+        w.setflags(write=False)
+        return w
+    except (OSError,KeyError,ValueError) as exc:
+        raise RuntimeError("Thiếu trọng số phụ hợp lệ. Đặt LINH_CONTINUITY=1 để dùng bản ổn định.") from exc
+
+
+def project_motion(raw, stable, predicted, group):
+    """Bounded proximal projection, with an axis-wise fallback to the old rig.
+
+    Minimise deviation from the learned path plus squared third differences.
+    The spectral norm of D3.T D3 is bounded by 64 for any track length.
+    """
+    if len(raw)<7:
+        return stable.copy()
+    index=GROUPS.index(group)
+    strength=(.15,.17,.14,.11)[index]
+    step=1./(1.+64.*strength)
+    d=abs(np.diff(raw,axis=0))
+    radius=np.zeros_like(raw)
+    radius[1:-1]=np.minimum(CAP[index],np.maximum(d[1:],d[:-1]))
+    low,high=raw-radius,raw+radius
+    u=np.clip(predicted,low,high)
+    for _ in range(12):
+        third=strength*np.diff(u,n=3,axis=0)
+        grad=u-predicted
+        grad[:-3]-=third
+        grad[1:-2]+=3*third
+        grad[2:-1]-=3*third
+        grad[3:]+=third
+        u=np.clip(u-step*grad,low,high)
+    def energy(x):
+        return np.sum(np.diff(x,n=3,axis=0)**2,axis=0)
+    spread=np.std(stable,axis=0)
+    accept=(energy(u)<energy(stable)) & (abs(np.std(u,axis=0)-spread)<=.01*spread)
+    return np.where(accept,u,stable)

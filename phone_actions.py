@@ -19,7 +19,9 @@ import phone_cues
 
 ATLAS = Path(__file__).with_name("assets") / "phone_actions.npz"
 ATLAS_SHA = "5e4072bd62da6a018d6d2bcfbfbaf88a00228bfbc72a8e1e651b7bc15bc7dfe5"
-LABEL = {"swipe": "Vuốt màn hình bằng ngón trỏ.",
+SCREEN = ("point","touch","swipe")
+LABEL = {"point": "Chỉ vào giữa màn hình.", "touch": "Chạm nhẹ vào màn hình.",
+         "swipe": "Vuốt màn hình bằng ngón trỏ.",
          "transfer": "Chuyển máy từ tay phải sang tay trái.",
          "ear": "Đưa máy lên tai rồi hạ xuống."}
 
@@ -29,9 +31,9 @@ def step(t, a, b):
     return t*t*t*(10.+t*(-15.+6.*t))
 
 
-def choose(views, speech, warnings):
+def choose(views, speech, warnings, operation=None):
     """Return one supported action and view. Never guess an unseen side."""
-    action, at = phone_cues.request(speech)
+    action, at = operation if operation is not None else phone_cues.request(speech)
     if not action:
         return None
     phrase = phone_cues.instruction(speech, at)
@@ -40,7 +42,7 @@ def choose(views, speech, warnings):
                 ("tu tay trai", "sang tay phai", "qua tay phai")))):
         warnings.append("Chỉ hỗ trợ tai phải hoặc đổi từ tay phải sang trái. Giữ tư thế cầm.")
         return None
-    target = {"swipe": "front", "ear": "back"}.get(action)
+    target = "front" if action in SCREEN else "back" if action=="ear" else None
     for index, (piece, plan) in enumerate(views):
         if not plan["accepted"]:
             continue
@@ -61,8 +63,8 @@ def choose(views, speech, warnings):
                      model=MOTION_SHA256 if kinetic.enabled() else FINGER_SHA256)
         if gesture_timing.enabled() and kinetic.enabled():
             event["timing"] = phone_timing.DIGEST
-        if action == "swipe":
-            event["vector"] = phone_cues.axis(speech, at)
+        if action in SCREEN:
+            event["vector"] = phone_cues.axis(speech, at) if action=="swipe" else [0, 0]
         return piece, dict(plan, event=event)
     if target:
         need = "màn hình" if target == "front" else "mặt lưng"
@@ -124,7 +126,8 @@ def swipe(t, vector):
     else:
         stroke = step(t, .12, .79)
     dx, dy = vector
-    x = .54+dx*(stroke-.5)*.54+.03*math.sin(math.pi*stroke)
+    # A stationary point reuses the contact trajectory without a swipe.
+    x = .54+dx*(stroke-.5)*.54+(.03*math.sin(math.pi*stroke) if dx or dy else 0.)
     y = .515+dy*(stroke-.5)*.375
     # Release the pad before the hand retracts.
     # Give the fingertip room to leave the glass before full retraction.
@@ -155,7 +158,7 @@ def adjust(tr, event, t, wide, ear=None, *, lock_width=None):
             yaw = .07-.16*handover
             roll = -.185+.373*handover
             width, height = width*.92, height*.92
-    elif action == "swipe" and not wide:
+    elif action in SCREEN and not wide:
         # Do not rotate the screen away from the fingertip.
         still = step(t, -1.1, -.35)-step(t, 1.0, 1.76)
         x += still*(365.-x)
@@ -313,7 +316,7 @@ class ActionHands:
         self.shader["skin"] = 9
         self.mesh = ctx.vertex_array(self.shader, [(cam.vertices,"2f","uv")],cam.indices)
         self.layers = {}
-        for name in (("swipe",) if event["action"]=="swipe" else ("hand",)):
+        for name in (("swipe",) if event["action"] in SCREEN else ("hand",)):
             tex = ctx.texture((640,896),4,surfaces()[name])
             tex.repeat_x = tex.repeat_y = False
             tex.build_mipmaps()
@@ -326,7 +329,7 @@ class ActionHands:
         p = self.shader
         p["box"] = tr[:4]
         p["angles"] = tr[5:7]
-        if self.event["action"] == "swipe":
+        if self.event["action"] in SCREEN:
             x, y, height, arm, wrist, digits = swipe(t,self.event["vector"])
             p["tip"] = x, y, height
             p["layer"] = 0

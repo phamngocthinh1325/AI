@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat AI · Linh Studio</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/chat.css?v=1">
+  <script defer src="/static/chat.js?v=1"></script>
+</head>
+<body data-view="chat">
+<svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true">
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4Q11 12 18 13Q11 14 10 22Q9 14 2 13Q9 12 10 4ZM19 2v6m-3-3h6M20 17v4m-2-2h4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3l7-7m-7 7 7 7"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="M20 11 11 20a6 6 0 1 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l9-9"/></symbol>
+  <symbol id="pic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.3"/><path d="m5 19 10-9 6 6"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M8 18H6q-3 0-3-3V6q0-3 3-3h12q3 0 3 3v9q0 3-3 3h-4l-6 4zM7 9h10M7 13h6"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/></symbol>
+  <symbol id="tee" viewBox="0 0 24 24"><path d="m2 6 7-3a3 3 0 0 0 6 0l7 3-2 6-3-1v10H7V11l-3 1z"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></symbol>
+  <symbol id="write" viewBox="0 0 24 24"><path d="m3 21 1-5L17 3q3-3 5 2L8 20zM14 6l4 4M13 21h8"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7q0-3 3-3h4l3 3h7q3 0 3 3v7q0 3-3 3H5q-3 0-3-3z"/></symbol>
+</svg>
+<nav id="mobile" aria-label="Khu vực làm việc">
+  <button data-view="projects"><svg><use href="#folder"/></svg>Dự án</button>
+  <button data-view="chat" aria-pressed="true"><svg><use href="#chat"/></svg>Chat AI</button>
+  <button data-view="preview"><svg><use href="#film"/></svg>Video</button>
+</nav>
+<aside id="sidebar" aria-label="Dự án và phiên bản">
+  <a href="/" class="logo"><img src="/static/logo.svg" alt="">Linh <span>Studio</span></a>
+  <button id="addProject"><svg><use href="#plus"/></svg>Dự án mới</button>
+  <div id="recent">
+    <h2>Dự án gần đây</h2>
+    <div id="projects"></div>
+    <h2>Video trong dự án</h2>
+    <div id="versions"></div>
+  </div>
+  <a href="/" class="home"><svg><use href="#back"/></svg>Trình dựng thủ công</a>
+</aside>
+<main>
+  <header>
+    <h1 id="projectTitle">Dự án mới</h1>
+    <span id="provider" hidden></span>
+  </header>
+  <section id="conversation" aria-label="Hội thoại">
+    <div id="welcome">
+      <span class="mark"><svg><use href="#spark"/></svg></span>
+      <h2>Bạn muốn tạo video gì?</h2>
+      <p>Thêm ảnh của một sản phẩm và mô tả cách giới thiệu. Bạn cũng có thể gửi lời thoại tiếng Việt để nhân vật đọc.</p>
+      <div id="examples">
+        <button data-prompt="Tạo video cho Linh mặc áo này, chạm nhẹ cổ áo rồi giới thiệu hình in."><svg><use href="#tee"/></svg>Linh mặc thử</button>
+        <button data-prompt="Tạo video cho Linh cầm điện thoại và giới thiệu màn hình."><svg><use href="#phone"/></svg>Cầm điện thoại</button>
+        <button data-prompt="Tạo video cho Minh giới thiệu sản phẩm này trên bàn."><svg><use href="#film"/></svg>Minh giới thiệu</button>
+      </div>
+    </div>
+    <div id="messages" role="log" aria-label="Tin nhắn"></div>
+  </section>
+  <div id="compose">
+    <button id="activity" hidden aria-live="polite"></button>
+    <div id="notice" role="alert" hidden><span></span><button id="retry" hidden>Thử lại</button></div>
+    <form id="composer">
+      <fieldset>
+        <div id="files"></div>
+        <textarea id="message" aria-describedby="messageHint" rows="2" aria-label="Tin nhắn" placeholder="Mô tả video hoặc hỏi Linh Studio…"></textarea>
+        <div class="actions">
+          <button type="button" id="chooseProduct" title="Ảnh của cùng một sản phẩm" aria-label="Thêm ảnh sản phẩm"><svg><use href="#pic"/></svg><span>Ảnh sản phẩm</span></button>
+          <button type="button" id="more" title="Thêm tệp hoặc tên sản phẩm" aria-label="Thêm tệp hoặc tên sản phẩm"><svg><use href="#clip"/></svg></button>
+          <select id="quality" aria-label="Chất lượng xuất">
+            <option value="draft">Nháp 720p</option>
+            <option value="standard" selected>Full HD</option>
+            <option value="high">Full HD cao</option>
+          </select>
+          <button id="submit" type="submit" title="Gửi" aria-label="Gửi"><svg><use href="#send"/></svg></button>
+        </div>
+      </fieldset>
+    </form>
+    <small id="messageHint" class="hint">Enter để gửi · Shift + Enter để xuống dòng · Đủ ảnh và yêu cầu, hệ thống tự dựng</small>
+  </div>
+</main>
+<aside id="inspector" aria-label="Xem trước và kịch bản">
+  <header><h2 id="viewTitle">Xem trước</h2><span id="version"></span></header>
+  <div class="sheet">
+    <div class="stage">
+      <img id="portrait" src="/static/linh.png" alt="Linh">
+      <span id="placeholder">Ảnh nhân vật</span>
+      <video aria-label="Video đã dựng" id="player" controls playsinline preload="metadata" hidden></video>
+    </div>
+    <section id="job" hidden>
+      <p id="progressText" role="status"></p>
+      <progress id="progress" max="100" aria-label="Tiến độ dựng"></progress>
+      <button id="resume" hidden>Tiếp tục dựng</button>
+    </section>
+    <div id="downloads" hidden>
+      <a id="mp4" download>Tải MP4</a><a id="srtLink" download>SRT</a><a id="jpg" download>Bìa</a><a id="meta" download>JSON</a>
+    </div>
+    <div id="warnings" hidden></div>
+    <dl id="specs"></dl>
+    <div id="assets"></div>
+    <section id="story" hidden>
+      <div class="row"><h3>Lời thoại</h3><button id="editScript">Sửa lời</button></div>
+      <p id="scriptText"></p>
+      <h3 id="sceneTitle">Phân cảnh</h3>
+      <ol id="scenes"></ol>
+    </section>
+    <button id="another" hidden><svg><use href="#plus"/></svg>Tạo phiên bản mới</button>
+  </div>
+</aside>
+<dialog id="newProject" aria-labelledby="titleNew">
+  <form>
+    <h2 id="titleNew">Tạo dự án</h2>
+    <label>Tên dự án<input id="title" maxlength="60" required placeholder="Ví dụ Áo thun mùa hè"></label>
+    <div class="row"><button type="button" data-close>Hủy</button><button class="primary">Tạo dự án</button></div>
+  </form>
+</dialog>
+<dialog id="attach" aria-labelledby="titleAttachments">
+  <form method="dialog">
+    <h2 id="titleAttachments">Thêm vào tin nhắn</h2>
+    <label>Tên sản phẩm<input id="name" maxlength="50" placeholder="Tùy chọn"></label>
+    <button type="button" data-file="references">Ảnh tham chiếu <small>Chỉ lưu để đối chiếu · tối đa 3 ảnh</small></button>
+    <button type="button" data-file="script">Kịch bản TXT <small>UTF-8 · tối đa 600 ký tự</small></button>
+    <button type="button" data-file="srt">Phụ đề SRT <small>UTF-8 · tối đa 120 giây</small></button>
+    <button type="button" data-file="voice">Bản thu giọng đọc <small>Dùng cùng SRT · tối đa 64 MB</small></button>
+    <button class="primary">Xong</button>
+  </form>
+</dialog>
+<input type="file" hidden id="images" multiple accept="image/png,image/jpeg,image/webp">
+<input type="file" hidden id="references" multiple accept="image/png,image/jpeg,image/webp">
+<input type="file" hidden id="script" accept=".txt">
+<input type="file" hidden id="srt" accept=".srt">
+<input type="file" hidden id="voice" accept=".wav,.mp3,.m4a,.aac,.mp4">
+</body>
+</html>

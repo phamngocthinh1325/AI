@@ -396,6 +396,9 @@ class Choreography:
             target=target*(1.-neck)+side*neck
             down=np.maximum(down,neck)
 
+        if "requested" in opt:
+            from directed import gaze
+            gaze(shots, cuts, t, bearing, focus, target, down, self.events, hold)
         if balanced:
             # The free palm has already returned to a quiet pose as the
             # other hand takes the phone to the ear. Keep gaze off the glass
@@ -432,7 +435,11 @@ class Choreography:
             if not any(s.direction["angle"] in detail for s in shots):
                 detail.add("listen")
             for shot,a,b in zip(shots,cuts,cuts[1:]):
-                if shot.direction["angle"] in detail and b-a>2.:
+                allow_turn = "turn" not in shot.direction.get("denied", ())
+                directed = shot.direction.get("requested")
+                if directed is not None and any("turn" in s.direction["requested"] for s in shots):
+                    allow_turn &= "turn" in directed
+                if allow_turn and shot.direction["angle"] in detail and b-a>2.:
                     duration = b-a
                     turn = hold(t,a-.26,a+.40*duration,a+.57*duration,b+.38)
                     self.show_turn = -.062*body*turn

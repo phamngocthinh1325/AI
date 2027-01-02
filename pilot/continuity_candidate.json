@@ -1,0 +1,133 @@
+{
+  "status": "Experiment only. The renderer still uses assets/continuity.npz.",
+  "method": "Symmetric residual features, high-frequency energy and isolated impulse gate. Ridge position and derivative losses. Fit separate weights for four joint groups.",
+  "data": "CMU 08–11, 30 Hz, rescaled clean, synthetic jitter, impulses and missing samples",
+  "evaluation": "Actor 18 model selection by whole-take cross validation, including exploratory trials. One frozen historical regression on actor 19. Synthetic errors against filtered/rescaled trajectories, not observed video quality.",
+  "baseline": "e8cbe9254bb965c2d0b9bd828706853d808051a8c2c5ec2e942917e6e2eb8aed",
+  "model": "50d0e7bb8714be933508dc7fdc0b32c3b94c962556876b64f5db1a1ef75e4707",
+  "source": "f34ea9cb0109d60cc08e340304a5805b4642dbb6e607b64ad309c197c18760d1",
+  "selection": "2e185e5bebac94dcda85dc45b897d96657f8ad21f9c12cbeb6f6e624929592be",
+  "regression": "53f80d39775774613013d6e772856aaec12e73edb8fd3c3985f9f4f390045600",
+  "command": "python -B -m pilot.train_continuity_candidate PATH_TO_CMU NEW_FOLDER",
+  "check": "Repeat with --check SHA256_OF_NEW_SELECTION_JSON after validation passes.",
+  "metrics": [
+    "position_mae",
+    "velocity_mae",
+    "acceleration_mae",
+    "jerk_mae"
+  ],
+  "ratio": "Mean MAE over four takes, divided by current filter MAE. Baseline refitted per fold on actor 18, current weights used for actor 19. Lower than one indicates improvement.",
+  "frames_per_take": [
+    522,
+    59,
+    452,
+    478
+  ],
+  "fps": 30,
+  "groups": [
+    {
+      "group": "head",
+      "floor_ridge_penalty": [
+        0.05,
+        1e-06,
+        1.0
+      ],
+      "cross_val_ratios": [
+        0.9240396637900778,
+        0.9232913610531808,
+        0.8873372994030703,
+        0.843197546305587
+      ],
+      "historical_ratios": [
+        0.895845024070925,
+        0.898789937877713,
+        0.8672150672906883,
+        0.8350994046538885
+      ],
+      "clean_range": [
+        0.9996426214014343,
+        1.0015787226388868,
+        0.9991610001007734,
+        1.0000371143368612
+      ]
+    },
+    {
+      "group": "chest",
+      "floor_ridge_penalty": [
+        0.09,
+        1e-06,
+        3.0
+      ],
+      "cross_val_ratios": [
+        0.8423824764965797,
+        0.8506118644382883,
+        0.8953133248154143,
+        0.9770683766760483
+      ],
+      "historical_ratios": [
+        0.8542134097457633,
+        0.8516130839598337,
+        0.892001066779912,
+        0.9675783526219538
+      ],
+      "clean_range": [
+        0.9997719441171345,
+        0.999607645463183,
+        0.9980986234133281,
+        0.9986949958440131
+      ]
+    },
+    {
+      "group": "neck",
+      "floor_ridge_penalty": [
+        0.09,
+        1e-06,
+        3.0
+      ],
+      "cross_val_ratios": [
+        0.8552745478338257,
+        0.8665704827067348,
+        0.9026696786142833,
+        0.9634685492333497
+      ],
+      "historical_ratios": [
+        0.856309347467983,
+        0.8487388061511046,
+        0.8714548775782955,
+        0.9323200503508028
+      ],
+      "clean_range": [
+        0.999941577678333,
+        1.00210662274812,
+        0.9999545181089008,
+        0.9999606891334818
+      ]
+    },
+    {
+      "group": "wrist",
+      "floor_ridge_penalty": [
+        0.09,
+        1e-06,
+        1.0
+      ],
+      "cross_val_ratios": [
+        0.8632597482585236,
+        0.887035478339989,
+        0.8843696216584191,
+        0.8408154298856716
+      ],
+      "historical_ratios": [
+        0.8493918333918407,
+        0.8760495416379821,
+        0.8405670664531794,
+        0.8118584845568085
+      ],
+      "clean_range": [
+        1.0003860693377749,
+        1.0004653058874509,
+        1.0003497676265214,
+        1.000360839875717
+      ]
+    }
+  ]
+}

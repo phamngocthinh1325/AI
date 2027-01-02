@@ -424,6 +424,12 @@ def arrange(images,group,title,speech,size,options=None):
             preferred=["photo"]
         if options:
             preferred=direction.shot_order(preferred,meta,picks,text,i,count,labels[-1] if labels else None)
+        if options and options.get("director"):
+            from directed import wanted
+            request = wanted(options["director"], i+1)
+            local = options["director"].get("scene_actions", {}).get(str(i+1), [])
+            if "closeup" in request and ("closeup" in local or i == max(1, count-2)):
+                preferred = ["detail", "photo"]
         if wearing and count>=3:
             # Reserve the original medium view for the close. Otherwise a
             # previous 'listen' shot would force a cut to the packshot.
@@ -448,6 +454,11 @@ def arrange(images,group,title,speech,size,options=None):
             preferred=["table"]
         elif slot>=0 and i==slot+1 and i<count-1:
             preferred=["photo"]
+        if options and options.get("director") and phone_grip.is_wrap(grasp) and slot >= 0 and i != slot:
+            # Keep both the phone view and the supporting hand across inserts.
+            # The same grip clock is also shared by the outgoing and incoming hand.
+            preferred = ["table"]
+            picks["table"] = replace(picks["table"])
         picks["photo"]=photos[nphoto%len(photos)]
         if gesture_timing.enabled() and "adjust" in preferred:
             from action_plan import cue, forbidden

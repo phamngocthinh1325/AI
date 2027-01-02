@@ -22,6 +22,9 @@ import threading
 from uuid import uuid4
 import webbrowser
 import timed
+import chat_projects
+from chat_providers import load_config, select_video
+from studio_brief import finish
 
 from flask import Flask, jsonify, render_template, request, send_from_directory, abort
 from werkzeug.serving import make_server
@@ -33,6 +36,7 @@ from quality import PROFILES
 from presentation import PLACEMENTS
 
 
+load_config(ROOT / ".env")
 app = Flask(__name__)
 app.config.update(MAX_CONTENT_LENGTH=116*1024*1024, MAX_FORM_PARTS=26,
                   TRUSTED_HOSTS=["127.0.0.1", "localhost"])
@@ -209,12 +213,28 @@ def produce(key, images, settings):
             stage["presentation"] = mode
             update_job(key, presentation=mode)
 
-        duration = render(images, title, lines, path, settings["tone"],
+        if settings.get("brief"):
+            update_job(key, brief=dict(settings["brief"],script=script,product_name=title))
+        def preview(rows, length):
+            from studio_brief import validate
+            current=validate(dict(settings["brief"],product_name=title,script=script,scenes=rows,
+                                  duration=length,transitions=[s["transition"] for s in rows],phase="planned"))
+            update_job(key,brief=current,message="Đã căn lời thoại và chia cảnh")
+
+        def audit_result(results):
+            # movie invokes the audit before copying artifacts out of the journal.
+            if settings.get("brief"):
+                finish(settings["brief"],title,script,results["frames"]/results["fps"],results)
+            stage.update(checks=results)
+
+        engine = select_video(render)
+        duration = engine.generate(images, title, lines, path, settings["tone"],
                           settings["captions"], settings["music"], progress,
                           group=group, sample=settings["sample"], delivery=settings["delivery"],
                           presentation=settings["presentation"], report=record_mode,
                           quality=settings["quality"],highlight=settings["highlight"],faithful=settings["faithful"],
-                          try_on=settings.get("try_on",False), timeline=timeline, journal=cp, motion_options=settings.get("motion"), audit=lambda results: stage.update(checks=results))
+                          try_on=settings.get("try_on",False), timeline=timeline, journal=cp, motion_options=settings.get("motion"), audit=audit_result,
+                          **({'preview':preview} if settings.get('brief') else {}))
         stage["quality"] = settings["quality"]
         if cp:
             stage["checkpoint"]=cp.report()
@@ -225,6 +245,9 @@ def produce(key, images, settings):
         record = dict(**stage, id=key, title=title, script=script, duration=duration,
                       engine="local", delivery=settings["delivery"], group=group, sample=settings["sample"],
                       created=datetime.now().isoformat(timespec="seconds"))
+        if settings.get("brief"):
+            record["brief"]=finish(settings["brief"],title,script,duration,stage["checks"])
+            record["product_id"]=record["brief"]["product_id"]
         stored = record
         if cp and cp.meta.get("token_hash"):
             stored = dict(record, _request=[cp.meta["token_hash"], cp.meta["digest"]])
@@ -255,11 +278,11 @@ def produce(key, images, settings):
 @app.after_request
 def local_headers(response):
     # Windows may map .js to text/plain through the registry. Keep nosniff on.
-    if request.path == "/static/app.js":
+    if request.path in ("/static/app.js","/static/chat.js"):
         response.content_type = "text/javascript; charset=utf-8"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
-    if request.path.startswith("/api/") or request.path in ("/", "/static/app.js", "/static/app.css"):
+    if request.path.startswith("/api/") or request.path in ("/", "/static/app.js", "/static/app.css","/chat","/static/chat.js","/static/chat.css"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -540,6 +563,9 @@ def media(file):
     if not re.fullmatch(r"[0-9a-f]{32}\.(?:mp4|jpg|srt)", file):
         abort(404)
     return send_from_directory(OUTPUT, file, conditional=True, as_attachment=file.endswith(".srt"))
+
+
+chat_projects.register(sys.modules[__name__])
 
 
 def serve(port, open_browser, photos=None):

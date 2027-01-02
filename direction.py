@@ -31,6 +31,12 @@ def parse(form, presentation):
     return dict(mode=mode,style=style,intensity=intensity,interaction=interaction)
 
 
+def forbidden_by_speech(speech):
+    from action_plan import forbidden
+    return any(forbidden(speech.words or speech.captions,(k,),0.,speech.duration)
+               for k in ("grip","lift","contact"))
+
+
 def casting(options, piece, kind, images, speech, picks, warnings):
     """Reject ambiguous silhouettes before building any lift or palm shot."""
     from pickup import plan_grasp
@@ -82,7 +88,18 @@ def casting(options, piece, kind, images, speech, picks, warnings):
             plan["no_rotate"]=True
         if veto("touch"):
             picks.pop("adjust",None)
-    enabled=plan["accepted"] and wants and speech.duration>=7.6
+    director = options.get("director")
+    if director:
+        from directed import wanted
+        if "turn" in director.get("negative_constraints", ()):
+            plan["no_rotate"] = True
+        if "touch" in director.get("negative_constraints", ()):
+            picks.pop("adjust",None)
+        if wanted(director) & {"swipe","ear","point","touch","transfer","grip","lift","place"}:
+            if not forbidden_by_speech(speech):
+                wants = True
+        meta.pop("director",None)
+    enabled=plan["accepted"] and wants and policy not in ("none", "table") and speech.duration>=7.6
     if policy in ("none","table"):
         msg="Giới thiệu bên cạnh ảnh gốc." if policy=="none" else "Sản phẩm đứng trên bàn, xen kẽ cận cảnh."
         allowed={"photo","table"}
@@ -105,7 +122,12 @@ def casting(options, piece, kind, images, speech, picks, warnings):
                 msg=plan["reason"]+" Giữ góc máy cố định theo lời đọc."
             elif policy!="hold":
                 import phone_actions
-                pick=phone_actions.choose(candidates,speech,warnings)
+                if director:
+                    from directed import phone_request
+                    pick=phone_actions.choose(candidates, speech, warnings,
+                                              phone_request(director, speech, speech.cuts))
+                else:
+                    pick=phone_actions.choose(candidates,speech,warnings)
                 if pick:
                     selected,plan=pick
                     meta["confidence"]=plan["confidence"]

@@ -155,6 +155,10 @@ def arrange(images,kind,speech,options,fixed=False):
     cuts = [0.,speech.duration] if fixed else cadence(filming.boundaries(speech),speech,options["style"])
     count = len(cuts)-1
     slot = _gesture_slot(kind,cuts,speech)
+    director = options.get("director")
+    if director and (kind in TOPS or kind=="headphones" and filming.pad_track() is not None):
+        from directed import adjust_slot, wanted
+        slot = adjust_slot(director, cuts, speech, slot)
     notes = []
     if len(images)>1:
         notes.append(f"Dùng ảnh số {index} làm mẫu chung cho toàn bộ video.")
@@ -171,6 +175,10 @@ def arrange(images,kind,speech,options,fixed=False):
             label = "showcase"
         else:
             label = "showcase" if labels[-1]=="worn_detail" else "worn_detail"
+        if director and i != slot and "closeup" in wanted(director, i+1):
+            explicit = director.get("scene_actions", {}).get(str(i+1), ())
+            if "closeup" in explicit or i == max(1, count-2):
+                label = "worn_detail"
         if kind=="headphones":
             lens = label if label in ("listen","portrait","adjust") else "portrait"
             if labels and labels[-1]==lens:

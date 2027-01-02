@@ -306,7 +306,7 @@ def _planned_pose(kind, geo, u, grasp):
             # Use the actual scale at the middle of this specific stroke.
             # A generic speech accent must not enlarge the screen under a pad.
             lock_width=None
-            if enabled() and grasp["event"]["action"]=="swipe":
+            if enabled() and grasp["event"]["action"] in phone_actions.SCREEN:
                 at=(grasp["event"]["anchor"]+.43-start)/(end-start)
                 lock_width=phone_grip.pose(geo,at,grasp)[2]
             tr=phone_actions.adjust(tr,grasp["event"],t,False,lock_width=lock_width)
@@ -350,7 +350,7 @@ def _planned_pose(kind, geo, u, grasp):
     inspect = _step(u, p["lift"]+.063, p["rotate"]+.05)*(1.-_step(u, p["return"]-.048, p["release"]-.06))
     turn = _step(u, p["present"]-.06, p["rotate"]+.068)*(1.-_step(u, p["return"]-.029, p["release"]-.031))
     rotation = .17 if grasp.get("hold_only") else 1.
-    if enhanced and grasp.get("no_rotate"):
+    if grasp.get("no_rotate"):
         rotation = inspect = turn = 0.
     # Advance, load the wrist, inspect and settle; move on a shallow arc.
     _, _, zoom, amplitude = PROFILES[kind]
@@ -514,7 +514,7 @@ class Pickup:
             import phone_actions
             if self.host and self.event["action"]=="ear" and shot.portrait=="table":
                 self.tracker=phone_actions.EarAnchor(cam)
-            if not self.host and self.event["action"] in ("transfer","swipe"):
+            if not self.host and self.event["action"] in ("transfer", *phone_actions.SCREEN):
                 self.extra=phone_actions.ActionHands(cam,self.event)
         if not self.wrap:
             self.rig.holding_item=True
@@ -571,7 +571,7 @@ class Pickup:
                 self.rig.draw((x,y,w,h),yaw,roll,flex,digits)
             if self.extra:
                 self.extra.draw(self.rig,tr,t)
-                if self.event["action"]=="swipe":
+                if self.event["action"] in phone_actions.SCREEN:
                     touch=phone_actions.swipe(t,self.event["vector"])[:2] if .12<=t<=.79 else (0.,0.)
                     self.pass_["touch"]=touch
         else:
@@ -592,7 +592,7 @@ class Pickup:
         if self.wrap:
             if buf[:5,0].min()<128:
                 raise ValueError("Ngón tay không bám đúng hai cạnh điện thoại. Hãy chọn ảnh thẳng máy.")
-            if self.extra and self.event["action"]=="swipe" and .12<=t<=.79 and buf[5,0]<128:
+            if self.extra and self.event["action"] in phone_actions.SCREEN and .12<=t<=.79 and buf[5,0]<128:
                 raise ValueError("Đầu ngón trỏ chưa chạm vùng màn hình.")
             buf=buf[6:]
         area,front,back,visible=buf.sum(0)/255.

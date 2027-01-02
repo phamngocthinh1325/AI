@@ -10,3 +10,4 @@ output/
 
 Linh-Studio-source.zip
 .env.*
+!.env.example

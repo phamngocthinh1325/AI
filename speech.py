@@ -126,10 +126,17 @@ def mix_audio(samples, rate, music):
     return np.where(peak>.69, np.sign(audio)*(.69+.16*np.tanh((peak-.69)/.16)),audio)
 
 
-def narrate(lines, tone="friendly", delivery="natural", *, speaker=None, phone_events=None):
+def narrate(lines, tone="friendly", delivery="natural", *, speaker=None, phone_events=None, directed=False):
     speaker = speaker or voice()
     rate = speaker.config.sample_rate
     scale = {"friendly": 1.10, "lively": 1., "elegant": 1.19}[tone]
+    # Keep existing jobs unchanged. In chat, delivery also changes actual
+    # Piper pacing and variation before phoneme alignment and lip animation.
+    noise, rhythm = .45, .245
+    if directed:
+        tempo, noise, rhythm = {"soft":(1.065,.37,.20), "clear":(1.025,.40,.215),
+                                "natural":(1.,.45,.245)}[delivery]
+        scale *= tempo
     audio = [np.zeros(round(rate*.205), dtype="f4")]
     cursor = len(audio[0])
     captions, cuts, events, timings = [], [], [], []
@@ -146,7 +153,7 @@ def narrate(lines, tone="friendly", delivery="natural", *, speaker=None, phone_e
             pace *= .975
         if any(c.isdigit() for c in line):
             pace *= 1.035
-        config = SynthesisConfig(length_scale=scale*pace, noise_scale=.45, noise_w_scale=.245)
+        config = SynthesisConfig(length_scale=scale*pace, noise_scale=noise, noise_w_scale=rhythm)
         for chunk in speaker.synthesize(spoken, syn_config=config, include_alignments=True):
             raw = chunk.audio_float_array
             if not len(raw):
@@ -186,6 +193,8 @@ def narrate(lines, tone="friendly", delivery="natural", *, speaker=None, phone_e
         pause = .185 if line.endswith("?") else (.142 if line.endswith((".", "!")) else .084)
         if index + 1 < len(lines) and (len(line.split()) > 12 or any(c.isdigit() for c in line)):
             pause += .062
+        if directed and delivery=="soft":
+            pause += .045
         audio.append(np.zeros(round(rate*pause), dtype="f4"))
         cursor += len(audio[-1])
     audio.append(np.zeros(round(rate*.135),dtype="f4"))
