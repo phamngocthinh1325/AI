@@ -303,7 +303,13 @@ def _planned_pose(kind, geo, u, grasp):
             import phone_actions
             start,end=grasp["cut"]
             t=start+u*(end-start)-grasp["event"]["anchor"]
-            tr=phone_actions.adjust(tr,grasp["event"],t,False)
+            # Use the actual scale at the middle of this specific stroke.
+            # A generic speech accent must not enlarge the screen under a pad.
+            lock_width=None
+            if enabled() and grasp["event"]["action"]=="swipe":
+                at=(grasp["event"]["anchor"]+.43-start)/(end-start)
+                lock_width=phone_grip.pose(geo,at,grasp)[2]
+            tr=phone_actions.adjust(tr,grasp["event"],t,False,lock_width=lock_width)
         return tr
     w, h, _ = geo
     shape, p = grasp["geometry"], grasp["phases"]
@@ -321,6 +327,14 @@ def _planned_pose(kind, geo, u, grasp):
     if enhanced:
         curve = reach_timing.adapt(PROFILES[kind][0], curve)
     advance, wrist, *digits = (coeff @ curve).tolist()
+    if enhanced:
+        # Keep learned finger closure and stagger. The measured empty hand
+        # is much faster at the edge of the crop than the loaded wrist.
+        # Mix a C2 reference before applying the shared wrist transform.
+        guide = (_step(u,p["approach"],p["contact"])
+                 - _step(u,p["release"]+delay,p["rest"]))
+        advance += .28*(guide-advance)
+        wrist += .28*(guide-wrist)
     close = _step(u, p["contact"]-.043, p["grip"])*(1.-_step(u, p["release"], p["release"]+.069))
     if enhanced and "seconds" in grasp:
         from flight import progress

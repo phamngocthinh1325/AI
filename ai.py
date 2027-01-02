@@ -111,7 +111,9 @@ def options(form):
         raise ValueError("Hãy chọn độ dài tự động, 15 hoặc 30 giây.")
     from direction import parse
     motion=parse(form,presentation)
-    return dict(motion=motion,price=price, seconds=int(target or 0), quality=quality,highlight=form.get("highlight")!="0",faithful=form.get("faithful")!="0",
+    try_on = (form.get("try_on","1") != "0" and not sample and presentation in ("auto","demo","flow")
+              and (not motion or motion["interaction"] in ("auto","demonstrate")))
+    return dict(try_on=try_on,motion=motion,price=price, seconds=int(target or 0), quality=quality,highlight=form.get("highlight")!="0",faithful=form.get("faithful")!="0",
                 presentation=presentation, name=clean(form.get("name", ""), 50), notes=clean(form.get("notes", ""), 240),
                 delivery=delivery, group=group, sample=sample,
                 tone=tone, script=script, captions=form.get("captions") != "0",
@@ -194,7 +196,8 @@ def produce(key, images, settings):
                                               settings["tone"],settings["script"],
                                               settings["group"],settings["sample"],
                                               price="" if timeline else settings["price"],
-                                              seconds=0 if timeline else settings["seconds"])
+                                              seconds=0 if timeline else settings["seconds"],
+                                              try_on=settings.get("try_on",False))
             if timeline:
                 lines=[c[2] for c in timeline.cues]
             return title,lines,group
@@ -211,7 +214,7 @@ def produce(key, images, settings):
                           group=group, sample=settings["sample"], delivery=settings["delivery"],
                           presentation=settings["presentation"], report=record_mode,
                           quality=settings["quality"],highlight=settings["highlight"],faithful=settings["faithful"],
-                          timeline=timeline, journal=cp, motion_options=settings.get("motion"), audit=lambda results: stage.update(checks=results))
+                          try_on=settings.get("try_on",False), timeline=timeline, journal=cp, motion_options=settings.get("motion"), audit=lambda results: stage.update(checks=results))
         stage["quality"] = settings["quality"]
         if cp:
             stage["checkpoint"]=cp.report()
@@ -573,6 +576,7 @@ def main():
     parser.add_argument("--delivery", choices=("natural", "soft", "clear"), default="natural")
     parser.add_argument("--tone", choices=("friendly", "lively", "elegant"), default="friendly")
     parser.add_argument("--quality",choices=tuple(PROFILES),default="standard")
+    parser.add_argument("--no-try-on",dest="try_on",action="store_const",const="0",default="1")
     parser.add_argument("--try-on",dest="faithful",action="store_const",const="0",default="1")
     parser.add_argument("--plain-captions",dest="highlight",action="store_const",const="0",default="1")
     args = parser.parse_args()

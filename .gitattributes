@@ -1,0 +1,2 @@
+# Frozen selection record is checked byte for byte (including CRLF).
+pilot/continuity_selection.json -text

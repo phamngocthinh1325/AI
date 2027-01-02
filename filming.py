@@ -508,6 +508,18 @@ def pad_motion(action,t):
             float(np.clip(.5*(follow+wrist)-.1*aperture*follow*(1-follow),0.,1.)))
 
 
+def lens_at(default,options,t):
+    """A single absolute-time optical path even across a cut or resume."""
+    for start,stop,a,b in options.get("lens_moves",()):
+        if start<=t<=stop:
+            u=ease((t-start)/(stop-start))
+            # Constant perceived scale increments around the middle.
+            zoom=a[0]*math.exp(math.log(b[0]/a[0])*u)
+            weight=(zoom-a[0])/(b[0]-a[0]) if abs(b[0]-a[0])>1.e-8 else u
+            return zoom,a[1]+weight*(b[1]-a[1]),a[2]+weight*(b[2]-a[2])
+    return default
+
+
 def guide(camera,t,phase,action):
     # Reuse the common body track at cuts. Only the camera and use case
     # introduce angle-dependent offsets. No changes to speech or lip weights.
@@ -518,7 +530,11 @@ def guide(camera,t,phase,action):
         # that exact contact clock, but let the neck, hair, clavicles and the
         # arm's contact projection all see the same speech-conditioned pose.
         p.pop("beat")
-        p["camera"]=(0., 0., .025 + .012*ease(phase))
+        if camera.direction.get("wardrobe"):
+            p["framing"]=lens_at(camera.lens,camera.direction,t)
+            p["camera"]=(0.,0.,.022)
+        else:
+            p["camera"]=(0., 0., .025 + .012*ease(phase))
         for name,value in p.items():
             camera.program[name]=value
             if camera.arm and name in camera.arm.prog:
@@ -528,7 +544,7 @@ def guide(camera,t,phase,action):
         # The enhanced track has already included eye lead and head motion
         # before inferring neck and clavicle rotations. Do not apply them twice.
         if camera.gesture==13:
-            p["framing"]=camera.lens
+            p["framing"]=lens_at(camera.lens,camera.direction,t)
             if camera.arm:
                 p["beat"],wrist=pad_motion(action,t)
                 camera.arm.prog["follow"]=wrist
@@ -539,7 +555,8 @@ def guide(camera,t,phase,action):
         depth={"casual":.042,"studio":.023,"demonstration":.031,"natural":.035}[camera.direction["style"]]
         if camera.direction.get("closing"):
             travel=1.-travel
-        p["camera"]=(.004*(1.-2.*travel),0.,depth+.015*travel)
+        p["camera"]=((0.,0.,depth) if camera.direction.get("wardrobe")
+                     else (.004*(1.-2.*travel),0.,depth+.015*travel))
         for name,value in p.items():
             camera.program[name]=value
             if camera.arm and name in camera.arm.prog:

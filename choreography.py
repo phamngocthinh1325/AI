@@ -355,7 +355,7 @@ class Choreography:
                 action=scheduled_action(shot,a,b,speech,tone)
                 if action.release<a:
                     continue
-                if advanced:
+                if advanced or opt.get("wardrobe"):
                     travel=np.array([action.hold(s) for s in t])
                     arm_delta[:,1]+=.24*travel
                     lean+=.12*body*travel
@@ -425,6 +425,21 @@ class Choreography:
             # handover the palm is replaced by the load-bearing phone hand.
             free=1. if handover is None else 1.-step(t,handover-.95,handover-.12)
             arm_delta[:,0]-=.16*free*self.forearm_rest
+        if opt.get("wardrobe") in ("top","collared"):
+            # One deliberate change of stance; keep the same phase across cuts.
+            self.show_turn = np.zeros_like(t)
+            detail = {"showcase","worn_detail"}
+            if not any(s.direction["angle"] in detail for s in shots):
+                detail.add("listen")
+            for shot,a,b in zip(shots,cuts,cuts[1:]):
+                if shot.direction["angle"] in detail and b-a>2.:
+                    duration = b-a
+                    turn = hold(t,a-.26,a+.40*duration,a+.57*duration,b+.38)
+                    self.show_turn = -.062*body*turn
+                    posture += .053*body*turn
+                    phrasing[:,1] += .026*turn
+                    self.events.append(dict(intent="show_shirt",start=round(a,3),end=round(b,3)))
+                    break
         self.arm_delta=arm_delta
         import kinetic
         if balanced and kinetic.enabled():

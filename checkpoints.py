@@ -71,6 +71,8 @@ def read(path):
 @lru_cache(maxsize=1)
 def versions():
     import cinema
+    import drape
+    import continuity
     import kinetic
     import gesture_timing
     import coupling
@@ -82,7 +84,7 @@ def versions():
     for p in sorted(root.glob("*.py")):
         if not p.name.startswith(("train_","test_","build_")):
             source.update(p.read_bytes())
-    return dict(schema=2,code=source.hexdigest(),kinetic=kinetic.enabled(),
+    return dict(schema=2,sleeves=drape.selected(),continuity=continuity.enabled(),code=source.hexdigest(),kinetic=kinetic.enabled(),
                 actions=gesture_timing.enabled(),onnxruntime=onnxruntime.__version__,
                 provider="CPUExecutionProvider",reach=reach_model.selected(),
                 body=coupling.selected(),lips=cinema.selected(),
@@ -181,7 +183,7 @@ class Journal:
                 atomic(self.file("input.bin"),lambda f:f.write(timeline.audio))
                 names.append("input.bin")
         write(self.file("settings.json"),config)
-        self.meta["config"]={k:config.get(k) for k in ("quality","tone","group","delivery","presentation","music","captions","faithful","highlight","motion")}
+        self.meta["config"]={k:config.get(k) for k in ("quality","tone","group","delivery","presentation","music","captions","faithful","highlight","motion","try_on")}
         self.commit("product",names,3)
 
     def open(self):

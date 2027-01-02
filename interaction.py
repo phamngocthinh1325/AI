@@ -118,7 +118,12 @@ void main() {
     float swing=-.34*(1.-reach)-.10*liftArc;
     // Point across the body from the presenter's free elbow, rather than
     // extending another vertical forearm from the bottom of the frame.
-    if(point) swing+=.52*reach;
+    bool fittedPoint=point && coordinatedWear && framing.x>0.;
+    if(fittedPoint){
+        // Keep the forearm behind the left edge until the index enters.
+        // The elbow leads the wrist, which rolls into the same final pose.
+        swing=mix(-.13,.52,reach)-.065*liftArc;
+    } else if(point) swing+=.52*reach;
     float tilt=.16*(1.-follow)+.018*pressure;
     vec3 tip3=vec3(tip,0.);
     tip3.xy=spin(flex)*tip3.xy;
@@ -131,6 +136,15 @@ void main() {
     p.z-=18.*palm*hand*smoothstep(0.,110.,length(p.xy));
     float drop=point ? 660. : (collar ? 530. : 570.);
     vec2 path=vec2(point ? -490. : -330.,drop)*(1.-reach)+vec2(-34.,-46.)*liftArc;
+    if(fittedPoint){
+        // The collar is already near the left edge in this close-up. Travel
+        // from just outside that edge instead of traversing an entire torso.
+        // End both arcs exactly on the moving projected cloth anchor.
+        float run=max(54.,contact.x+54.);
+        float fall=clamp(.83*run,190.,385.);
+        path=vec2(-run,fall)*(1.-reach);
+        path+=vec2(-.04,.045+.22*(follow-reach))*run*liftArc;
+    }
     vec2 screen=contact+path+p.xy/(1.+p.z/1940.);
     if(shadow) screen+=vec2(7.,13.)*(1.6-.95*reach);
     gl_Position=vec4((screen-vec2(360.,640.))/vec2(360.,-640.),0.,1.);

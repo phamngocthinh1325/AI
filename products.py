@@ -432,7 +432,7 @@ def review_lines(opening, intro, details, ending, price, seconds, tone):
 
 
 def make_review(images, name="", notes="", tone="friendly", script="", group="auto", sample=None,
-                *, price="", seconds=0):
+                *, price="", seconds=0, try_on=False):
     if sample:
         title, category, lines = EXAMPLES[sample]
         if script:
@@ -447,11 +447,33 @@ def make_review(images, name="", notes="", tone="friendly", script="", group="au
     else:
         ai = recognizer()
         item, feat, score = ai.recognize(images)
-        if name and item.group in {"headphones", "top", "bottom", "outfit"} and group == "auto":
+        if try_on and group in ("auto","top") and item.group in ("top","other") and score>=.235:
+            # A flat tee can score almost equally with a dress and a polo.
+            # Require visual agreement AND a continuous short-sleeve silhouette.
+            top = max(float(s) for s,p in zip(ai.labels @ feat, PRODUCTS) if p.group=="top")
+            if top >= max(.235,score-.019):
+                from garment_fit import _outline, _collar
+                from presentation import isolate
+                from scenes import predict
+                for image in images:
+                    piece = isolate(image,predict)
+                    shape = _outline(piece)
+                    if shape is not None:
+                        if _collar(np.asarray(piece)[:,:,:3],*shape[2:]):
+                            item = Product("collared shirt","áo có cổ","top")
+                        else:
+                            item = Product("t-shirt","áo thun","top")
+                        break
+                else:
+                    if item is UNKNOWN:
+                        raise ValueError("Ảnh có thể là áo nhưng không rõ phom. Chọn nhóm sản phẩm và tải ảnh chính diện đủ hai tay áo.")
+        if not try_on and name and item.group in {"headphones", "top", "bottom", "outfit"} and group == "auto":
             # A custom object name is not evidence that it should be worn.
             item = UNKNOWN
     if group != "auto" and group != item.group:
         item = Product("object", "sản phẩm", group)
+    if try_on and group=="top" and item.label=="object" and not name:
+        item = Product("shirt","áo","top")
     title = name or item.name[0].upper() + item.name[1:]
     if script:
         return title, sentences(script), item.group
@@ -490,6 +512,9 @@ def make_review(images, name="", notes="", tone="friendly", script="", group="au
         tip = "Nhìn gần hơn nhé, mình thường xem kỹ phần đệm trước khi chọn."
     if len(images)>1 and not notes:
         tip = "Thử nhìn từ góc khác để so sánh các chi tiết nhé."
+    if try_on and item.group=="top":
+        intro = f"Mình phối {subject} với quần bò. Bạn nhìn phần cổ áo nhé."
+        tip = "Nhìn gần thế này, bạn thấy rõ hơn phần vai và đường viền tay áo."
     ending = QUESTIONS.get(item.group,"Bạn muốn xem kỹ hơn chi tiết nào?")
     details = sentences(notes) if notes else [tip]
     if seconds:

@@ -6,7 +6,7 @@
   <title>Linh Studio · Video review sản phẩm</title>
   <link rel="icon" href="/static/logo.svg">
   <link rel="stylesheet" href="/static/app.css?v=15">
-  <script defer src="/static/app.js?v=15"></script>
+  <script defer src="/static/app.js?v=16"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
@@ -118,6 +118,10 @@
           </div>
         </div>
         <div class="row"><h2>Ảnh sản phẩm</h2><label class="switch auto" id="automatic"><input type="checkbox" id="auto" checked><i></i>Tự tạo khi tải ảnh</label></div>
+        <div id="tryOnPanel">
+          <label class="switch"><input type="checkbox" id="tryOn" checked aria-describedby="tryOnHint"><i></i>Mặc thử trên Linh</label>
+          <small id="tryOnHint">Dùng ảnh chính diện, thấy trọn sản phẩm trên nền trơn. Linh giữ cùng một trang phục ở mọi góc quay. Phom và độ vừa chỉ mang tính minh họa.</small>
+        </div>
         <label id="drop" for="files">
           <input type="file" multiple id="files" aria-label="Chọn ảnh từ máy" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
           <svg class="art" viewBox="0 0 80 62" aria-hidden="true">
@@ -214,7 +218,7 @@
           <div class="extras">
             <label class="switch" id="highlightRow"><input type="checkbox" id="highlight" checked><i></i>Tô sáng từ đang đọc</label>
             <label class="switch" id="faithfulRow"><input type="checkbox" id="faithful" checked><i></i>Giữ dáng gốc khi tự chọn cảnh</label>
-            <small id="fitHint">Tắt để ướm thử quần áo, kính, mũ hoặc tai nghe. Tỷ lệ khi ướm chỉ mang tính minh họa.</small>
+            <small id="fitHint">Tắt để dùng cách ướm cũ, có xen ảnh gốc.</small>
           </div>
         </details>
         <div class="toggles"><label class="switch" id="captionsRow"><input type="checkbox" id="captions" checked><i></i>Phụ đề</label><label class="switch"><input type="checkbox" id="music" checked><i></i>Nhạc nền</label></div>

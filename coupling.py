@@ -5,6 +5,7 @@ from io import BytesIO
 import os
 from pathlib import Path
 import numpy as np
+import continuity
 
 MODEL=Path(__file__).with_name("assets")/"coupling.npz"
 TRIAL=MODEL.with_name("coupling_trial.npz")
@@ -106,12 +107,35 @@ class Follow:
             if gesture_timing.enabled():
                 head=gesture_timing.retime(head)
             head,lift,wrists=kinetic.perform(head,lift,goals)
+        refined=continuity.enabled()
+        if refined:
+            # Estimate residuals at the native 30 Hz. Retarget the neck,
+            # eyes and inertial attachments to this same corrected skull.
+            limits=np.array([.195,.189,.099])
+            head=np.clip(continuity.correct(head,"head"),-limits,limits)
+            if wrists is not None:
+                wrists=continuity.correct(wrists,"wrist")
+        if wrists is not None or refined:
             for pose,turn in zip(self.samples,convert(head,t,base)):
                 old=pose["turn"]
                 pose["turn"]=tuple(turn)
                 # Counter-rotate the gaze with the revised skull trajectory.
                 pose["gaze"]=(pose["gaze"][0]+5.2*(old[1]-turn[1]),pose["gaze"][1])
+        if hasattr(performance,"show_turn"):
+            import drape
+            # Only a visible reaching arm may pull a sleeve. Generic emphasis
+            # gestures in the narration track do not move a hand in this rig.
+            arms=convert(performance.arm_delta,base,t)
+            raise_angles=drape.predict(np.column_stack((head,arms)))
+            fabric=np.column_stack((convert(raise_angles,t,base),performance.show_turn))
+            for pose,components in zip(self.samples,fabric):
+                pose["fabric"]=tuple(map(float,components))
         joint=follow(head,lift)
+        if refined:
+            limits=np.array([.074,.092,.072,.122,.139,.13])
+            joint=np.clip(np.column_stack((continuity.correct(joint[:,:3],"chest"),
+                                           continuity.correct(joint[:,3:],"neck"))),-limits,limits)
+            continuity.condition_secondary(self.samples)
         # Keep the bun near the crown. Loose strands trail longer and
         # earrings act like small pendulums at the base of each ear.
         slopes=np.column_stack((head[:,2]+.22*head[:,1],head[:,0],head[:,1]))
@@ -146,7 +170,10 @@ class Follow:
 
     def sample(self,time):
         i=int(np.clip(round(time*self.rate),0,len(self.samples)-1))
-        pose=dict(self.samples[i])
-        joint=self.outputs[i]
+        if continuity.enabled():
+            pose,joint=continuity.at(self.samples,self.outputs,time*self.rate)
+        else:
+            pose=dict(self.samples[i])
+            joint=self.outputs[i]
         pose.update(chest=tuple(joint[:3]),cervical=tuple(joint[3:6]),lag=tuple(joint[6:10]))
         return pose

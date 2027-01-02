@@ -1,0 +1,960 @@
+{
+  "fps": 30,
+  "offsets": 16,
+  "action_metric": "Mean RMS of third differences, 16 subframe offsets. Motion 3 before and after, isolated pickup and phone paths.",
+  "paths": {
+    "point": {
+      "old": 0.001671562412986439,
+      "new": 0.001671562412986439,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "ear": {
+      "old": 0.0019494980537400994,
+      "new": 0.0019494980537400994,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "collar": {
+      "old": 0.001671562412986439,
+      "new": 0.001671562412986439,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "transfer_xy": {
+      "old": 0.01762393870176211,
+      "new": 0.009903901172865503,
+      "better_offsets": 16,
+      "change_pct": -43.8043
+    },
+    "outgoing": {
+      "old": 0.0015192840779654927,
+      "new": 0.0015192840779654927,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "incoming": {
+      "old": 0.0017106504244465367,
+      "new": 0.0017106504244465367,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "swipe_uvz": {
+      "old": 0.0008417683412674445,
+      "new": 0.0005974956219635303,
+      "better_offsets": 16,
+      "change_pct": -29.019
+    },
+    "listen": {
+      "old": 0.0023268819663168103,
+      "new": 0.0023268819663168103,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "watch_xy": {
+      "old": 0.60070701934192,
+      "new": 0.5120505476129651,
+      "better_offsets": 16,
+      "change_pct": -14.7587
+    },
+    "watch_object": {
+      "old": 0.07988475796652644,
+      "new": 0.07988475796652644,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "beauty_xy": {
+      "old": 0.5443517630745965,
+      "new": 0.47754639931967646,
+      "better_offsets": 16,
+      "change_pct": -12.2725
+    },
+    "beauty_object": {
+      "old": 0.0886844384893466,
+      "new": 0.0886844384893466,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "case_xy": {
+      "old": 0.590793020075165,
+      "new": 0.5143561939637668,
+      "better_offsets": 16,
+      "change_pct": -12.938
+    },
+    "case_object": {
+      "old": 0.16931020058798385,
+      "new": 0.16931020058798385,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    },
+    "handle_xy": {
+      "old": 0.6059234669633009,
+      "new": 0.5181602866909399,
+      "better_offsets": 16,
+      "change_pct": -14.4842
+    },
+    "handle_object": {
+      "old": 0.1125872491469288,
+      "new": 0.1125872491469288,
+      "better_offsets": 0,
+      "change_pct": 0.0
+    }
+  },
+  "videos": {
+    "bottle": {
+      "frames": 256,
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "av_ms": 16,
+      "silent_mouth_ms": 0,
+      "still_frames": 4,
+      "cuts": [
+        0.0,
+        2.037,
+        6.792,
+        8.517
+      ],
+      "image": "a69a67913834cacc8d5a9e24690aef550313b7642ddf9afdbafdd2fa6b8f708a",
+      "pcm": "628c19f2bfd92659af043506e93a4a46dee3b0ecec0650573924b2a866414da5",
+      "mouth": "8f36b93984c79ea4ef6a1a17b509c85fdb3ef6ccb554cb09848d86c70f2b5f1c",
+      "srt": "1830d489c84517990d438a4cf4d148f3a620d43ec2d5d222b3184fea5369b549",
+      "audio": {
+        "frames": 400,
+        "sha256": "ed7cbd938284409786c58e2e494264af73393674a88109dab3724a9827139169"
+      },
+      "before": {
+        "elapsed": 17.892,
+        "video": "bdd692f4600dea2907c511685c940380240ec25cef6f31097d43752a150ea19c",
+        "track": {
+          "turn": {
+            "range_rms": 0.0251260482,
+            "speed": 0.0025921494,
+            "acceleration": 0.0006336951,
+            "jerk": 0.0002208905
+          },
+          "gaze": {
+            "range_rms": 0.89986588,
+            "speed": 0.1187472834,
+            "acceleration": 0.0657800739,
+            "jerk": 0.0665880624
+          },
+          "posture": {
+            "range_rms": 0.132819553,
+            "speed": 0.0212280113,
+            "acceleration": 0.0076652982,
+            "jerk": 0.0040212534
+          },
+          "affect": {
+            "range_rms": 0.1840930783,
+            "speed": 0.0207069742,
+            "acceleration": 0.00615548,
+            "jerk": 0.004930923
+          },
+          "chest": {
+            "range_rms": 0.0093070843,
+            "speed": 0.0006934667,
+            "acceleration": 0.0001047119,
+            "jerk": 3.18427e-05
+          },
+          "neck": {
+            "range_rms": 0.011690851,
+            "speed": 0.0009477193,
+            "acceleration": 0.000174097,
+            "jerk": 5.40931e-05
+          },
+          "hair": {
+            "range_rms": 0.0035605041,
+            "speed": 0.000784836,
+            "acceleration": 0.0002642336,
+            "jerk": 0.0001060247
+          },
+          "wrists": {
+            "range_rms": 0.0234684925,
+            "speed": 0.0020406681,
+            "acceleration": 0.0003746621,
+            "jerk": 0.0001251597
+          }
+        }
+      },
+      "after": {
+        "elapsed": 21.832,
+        "video": "d1d8a94c010b8e711a98f0fc4e69077ceffa70a866d9ced8e3b3b28069bdb3b1",
+        "track": {
+          "turn": {
+            "range_rms": 0.0251363436,
+            "speed": 0.002590859,
+            "acceleration": 0.0006303517,
+            "jerk": 0.0002183554
+          },
+          "gaze": {
+            "range_rms": 0.8979532244,
+            "speed": 0.1144215848,
+            "acceleration": 0.0577892468,
+            "jerk": 0.0530547713
+          },
+          "posture": {
+            "range_rms": 0.1304698082,
+            "speed": 0.0193032765,
+            "acceleration": 0.0063937694,
+            "jerk": 0.0029388657
+          },
+          "affect": {
+            "range_rms": 0.182956213,
+            "speed": 0.0198475326,
+            "acceleration": 0.0050128523,
+            "jerk": 0.00245659
+          },
+          "chest": {
+            "range_rms": 0.009309243,
+            "speed": 0.0006932253,
+            "acceleration": 0.000103703,
+            "jerk": 2.97335e-05
+          },
+          "neck": {
+            "range_rms": 0.0116964444,
+            "speed": 0.0009472619,
+            "acceleration": 0.0001725827,
+            "jerk": 5.24684e-05
+          },
+          "hair": {
+            "range_rms": 0.0035600223,
+            "speed": 0.0007815221,
+            "acceleration": 0.0002615145,
+            "jerk": 0.0001042821
+          },
+          "wrists": {
+            "range_rms": 0.0234843629,
+            "speed": 0.0020315068,
+            "acceleration": 0.000360906,
+            "jerk": 0.000115332
+          }
+        }
+      },
+      "pickup": {
+        "frames": 142,
+        "held_frames": 69,
+        "min_visible": 0.9189,
+        "min_contact": 114.52
+      }
+    },
+    "ear": {
+      "frames": 287,
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "av_ms": 5,
+      "silent_mouth_ms": 0,
+      "still_frames": 3,
+      "cuts": [
+        0.0,
+        1.3,
+        3.54,
+        9.562
+      ],
+      "image": "be72822480272888bbfa4ec1ea884dc6d3a5005e22169fd5e0e4b000c769edae",
+      "pcm": "be04e57c0e3b22f9e5fe97fb6f6ae93eadc5a44fc28d2307e12c3f7698260d18",
+      "mouth": "f472b8dc5792aa6bb90368ea3a160d238eca450de622013cae069bc8f6b0bb8b",
+      "srt": "54cf10da7669bc61d1b950da4aadc071834947778d255419b8d762dc099fb78c",
+      "audio": {
+        "frames": 449,
+        "sha256": "526595af0015d8e9add603b5dbe52e50b5ca5510a71777a0fd8ab0ece9496ded"
+      },
+      "before": {
+        "elapsed": 18.974,
+        "video": "6f346ee273c1070d91fe0c6b4723f2fc105009d59e5b5d168e3ce0257beff88b",
+        "track": {
+          "turn": {
+            "range_rms": 0.0381368403,
+            "speed": 0.003301597,
+            "acceleration": 0.0007943714,
+            "jerk": 0.0002872465
+          },
+          "gaze": {
+            "range_rms": 0.9777211722,
+            "speed": 0.1405416902,
+            "acceleration": 0.0823911852,
+            "jerk": 0.0838021339
+          },
+          "posture": {
+            "range_rms": 0.1352133504,
+            "speed": 0.0227533374,
+            "acceleration": 0.008305848,
+            "jerk": 0.0048514496
+          },
+          "affect": {
+            "range_rms": 0.1654362728,
+            "speed": 0.0197974704,
+            "acceleration": 0.0070912508,
+            "jerk": 0.007360361
+          },
+          "chest": {
+            "range_rms": 0.014298421,
+            "speed": 0.0008775588,
+            "acceleration": 0.000135536,
+            "jerk": 4.37802e-05
+          },
+          "neck": {
+            "range_rms": 0.0173669569,
+            "speed": 0.0013088389,
+            "acceleration": 0.0002366915,
+            "jerk": 7.61688e-05
+          },
+          "hair": {
+            "range_rms": 0.0037428646,
+            "speed": 0.0009442893,
+            "acceleration": 0.0003367711,
+            "jerk": 0.0001385481
+          },
+          "wrists": {
+            "range_rms": 0.0284613813,
+            "speed": 0.0023413304,
+            "acceleration": 0.0004522656,
+            "jerk": 0.0001589703
+          }
+        }
+      },
+      "after": {
+        "elapsed": 17.124,
+        "video": "8a3f10a0ef5e2c2e5a3ff005a79689639b1d5ff6bfaf73e35b2e92d77d76f2ba",
+        "track": {
+          "turn": {
+            "range_rms": 0.0381478585,
+            "speed": 0.0032988596,
+            "acceleration": 0.0007893426,
+            "jerk": 0.0002836993
+          },
+          "gaze": {
+            "range_rms": 0.9752558,
+            "speed": 0.1347977843,
+            "acceleration": 0.0722217243,
+            "jerk": 0.0674840294
+          },
+          "posture": {
+            "range_rms": 0.1325591323,
+            "speed": 0.0207078048,
+            "acceleration": 0.006816625,
+            "jerk": 0.0031318282
+          },
+          "affect": {
+            "range_rms": 0.1642915643,
+            "speed": 0.0187945676,
+            "acceleration": 0.0051363997,
+            "jerk": 0.0027753374
+          },
+          "chest": {
+            "range_rms": 0.0143006694,
+            "speed": 0.0008770795,
+            "acceleration": 0.0001339966,
+            "jerk": 4.02139e-05
+          },
+          "neck": {
+            "range_rms": 0.0173737215,
+            "speed": 0.0013079604,
+            "acceleration": 0.0002343376,
+            "jerk": 7.32876e-05
+          },
+          "hair": {
+            "range_rms": 0.0037399905,
+            "speed": 0.0009391651,
+            "acceleration": 0.0003330384,
+            "jerk": 0.0001363446
+          },
+          "wrists": {
+            "range_rms": 0.028475692,
+            "speed": 0.0023261705,
+            "acceleration": 0.0004336755,
+            "jerk": 0.0001475818
+          }
+        }
+      },
+      "pickup": {
+        "frames": 68,
+        "held_frames": 68,
+        "min_visible": 0.9815,
+        "min_contact": 42.94
+      }
+    },
+    "minh": {
+      "frames": 242,
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "av_ms": 23,
+      "silent_mouth_ms": 0,
+      "still_frames": 0,
+      "cuts": [
+        0.0,
+        2.517,
+        4.282,
+        5.964,
+        8.044
+      ],
+      "image": "be72822480272888bbfa4ec1ea884dc6d3a5005e22169fd5e0e4b000c769edae",
+      "pcm": "3af7a114d3f57b90716b7845241f3c104e4b3adb64500c4bbe376594f8b58dcf",
+      "mouth": "3037db932d7ee82d6ff9412651020aefba6af34375ff381eb4f9f93a1ee37010",
+      "srt": "a59e44143c6964eee92b70b1ee470e7825ee657acafebf27d3436e24c964ad7b",
+      "audio": {
+        "frames": 378,
+        "sha256": "33b1ba3bfbb07ae5f6eb33eb33753deb504ac05560ce056cf0ecfb8d62e7c64c"
+      },
+      "before": {
+        "elapsed": 24.493,
+        "video": "5cc083c266d2032bfd95fb7d146248eaebe5a05368eea6ee32b3bd522a5a1bdd",
+        "track": {
+          "turn": {
+            "range_rms": 0.0437346289,
+            "speed": 0.0033549874,
+            "acceleration": 0.0007959474,
+            "jerk": 0.0003045122
+          },
+          "gaze": {
+            "range_rms": 1.0447895358,
+            "speed": 0.1606826501,
+            "acceleration": 0.1097917989,
+            "jerk": 0.1239597206
+          },
+          "posture": {
+            "range_rms": 0.1185171104,
+            "speed": 0.0157910585,
+            "acceleration": 0.0054604636,
+            "jerk": 0.0028234672
+          },
+          "affect": {
+            "range_rms": 0.1606216952,
+            "speed": 0.0232342901,
+            "acceleration": 0.0061205448,
+            "jerk": 0.0023869685
+          },
+          "chest": {
+            "range_rms": 0.0115988278,
+            "speed": 0.0008300477,
+            "acceleration": 0.0001275215,
+            "jerk": 4.15645e-05
+          },
+          "neck": {
+            "range_rms": 0.0205553639,
+            "speed": 0.0013735988,
+            "acceleration": 0.0002243546,
+            "jerk": 7.27718e-05
+          },
+          "hair": {
+            "range_rms": 0.0053222087,
+            "speed": 0.0010198324,
+            "acceleration": 0.0003639744,
+            "jerk": 0.0001541679
+          },
+          "wrists": {
+            "range_rms": 0.0254571556,
+            "speed": 0.0020877353,
+            "acceleration": 0.0004273302,
+            "jerk": 0.0001566178
+          }
+        }
+      },
+      "after": {
+        "elapsed": 23.68,
+        "video": "93e95595c0037f4c22f1f244f7ecb0ba085ed5060b6bb3904206b646131eb433",
+        "track": {
+          "turn": {
+            "range_rms": 0.0437441694,
+            "speed": 0.0033501116,
+            "acceleration": 0.0007890658,
+            "jerk": 0.0003000002
+          },
+          "gaze": {
+            "range_rms": 1.0417959702,
+            "speed": 0.1518413241,
+            "acceleration": 0.093226559,
+            "jerk": 0.0952620853
+          },
+          "posture": {
+            "range_rms": 0.1170428582,
+            "speed": 0.014518456,
+            "acceleration": 0.0045782804,
+            "jerk": 0.0020327761
+          },
+          "affect": {
+            "range_rms": 0.1589835885,
+            "speed": 0.0224385967,
+            "acceleration": 0.0057016585,
+            "jerk": 0.0020986416
+          },
+          "chest": {
+            "range_rms": 0.011602291,
+            "speed": 0.0008294453,
+            "acceleration": 0.000125858,
+            "jerk": 3.93241e-05
+          },
+          "neck": {
+            "range_rms": 0.0205635393,
+            "speed": 0.0013726277,
+            "acceleration": 0.0002216404,
+            "jerk": 6.992e-05
+          },
+          "hair": {
+            "range_rms": 0.0053193389,
+            "speed": 0.0010130021,
+            "acceleration": 0.0003591366,
+            "jerk": 0.0001516495
+          },
+          "wrists": {
+            "range_rms": 0.025471155,
+            "speed": 0.0020718536,
+            "acceleration": 0.0004048826,
+            "jerk": 0.0001396354
+          }
+        }
+      }
+    },
+    "shirt": {
+      "frames": 454,
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "av_ms": 13,
+      "silent_mouth_ms": 0,
+      "still_frames": 0,
+      "cuts": [
+        0.0,
+        3.44,
+        7.44,
+        11.52,
+        15.12
+      ],
+      "image": "dededfe7b9a4dfd548b9a91678121837c3403e99204b2c52058bf9f32fee1f46",
+      "pcm": "1a20e8a20026e71878271c7994046d5bb3ab7dddf29eb9fad35ebad47fa34920",
+      "mouth": "959a6b145736b28a5824f0a30646226ad6d2ddd013c38615ea362a504ad34c35",
+      "srt": "a38577ba9aabfd7f1f3d03319137fe8f0cb8645d03bb95594b10350a1482bc11",
+      "audio": {
+        "frames": 709,
+        "sha256": "a6c259e8b4958c671fcacbbb88ca05cb93652bced64a0f2caa366375cb447978"
+      },
+      "before": {
+        "elapsed": 35.228,
+        "video": "89d503e02cb03ee1634dd5c8a4b7f4e00beb7d2b7ddf857e31cf27501ffe9a28",
+        "track": {
+          "turn": {
+            "range_rms": 0.0321154093,
+            "speed": 0.0027587114,
+            "acceleration": 0.0005897231,
+            "jerk": 0.0002012999
+          },
+          "gaze": {
+            "range_rms": 0.6944108228,
+            "speed": 0.0870646592,
+            "acceleration": 0.05069125,
+            "jerk": 0.0504252618
+          },
+          "posture": {
+            "range_rms": 0.1264038337,
+            "speed": 0.0211941443,
+            "acceleration": 0.0075199264,
+            "jerk": 0.0038690607
+          },
+          "affect": {
+            "range_rms": 0.150220805,
+            "speed": 0.0189219521,
+            "acceleration": 0.0064109716,
+            "jerk": 0.0058059849
+          },
+          "chest": {
+            "range_rms": 0.0103488606,
+            "speed": 0.0006350797,
+            "acceleration": 9.66551e-05,
+            "jerk": 2.8557e-05
+          },
+          "neck": {
+            "range_rms": 0.0151147962,
+            "speed": 0.0009734474,
+            "acceleration": 0.0001658744,
+            "jerk": 5.02462e-05
+          },
+          "hair": {
+            "range_rms": 0.004149407,
+            "speed": 0.0007977761,
+            "acceleration": 0.0002553155,
+            "jerk": 0.0001019171
+          },
+          "wrists": {
+            "range_rms": 0.0172514459,
+            "speed": 0.001648895,
+            "acceleration": 0.0003563817,
+            "jerk": 0.000116853
+          },
+          "fabric": {
+            "range_rms": 0.0137238567,
+            "speed": 0.0005007534,
+            "acceleration": 6.1268e-05,
+            "jerk": 1.8156e-05
+          }
+        }
+      },
+      "after": {
+        "elapsed": 33.81,
+        "video": "711f3a360c39e832e3999f0d05753c41ebf4f63eeb2b2494aa613287e86f0383",
+        "track": {
+          "turn": {
+            "range_rms": 0.032232037,
+            "speed": 0.0027516223,
+            "acceleration": 0.0005872017,
+            "jerk": 0.0001994614
+          },
+          "gaze": {
+            "range_rms": 0.719626658,
+            "speed": 0.0835011104,
+            "acceleration": 0.0446884202,
+            "jerk": 0.0409708197
+          },
+          "posture": {
+            "range_rms": 0.123925097,
+            "speed": 0.0193530622,
+            "acceleration": 0.0063158372,
+            "jerk": 0.0028241878
+          },
+          "affect": {
+            "range_rms": 0.1490728317,
+            "speed": 0.0180393879,
+            "acceleration": 0.0050453341,
+            "jerk": 0.0024315188
+          },
+          "chest": {
+            "range_rms": 0.01045791,
+            "speed": 0.0006341864,
+            "acceleration": 9.53178e-05,
+            "jerk": 2.72797e-05
+          },
+          "neck": {
+            "range_rms": 0.015212357,
+            "speed": 0.0009735483,
+            "acceleration": 0.000164475,
+            "jerk": 4.87159e-05
+          },
+          "hair": {
+            "range_rms": 0.004145149,
+            "speed": 0.0007944873,
+            "acceleration": 0.000252987,
+            "jerk": 0.0001004582
+          },
+          "wrists": {
+            "range_rms": 0.0172570885,
+            "speed": 0.0016336614,
+            "acceleration": 0.0003436812,
+            "jerk": 0.0001098723
+          },
+          "fabric": {
+            "range_rms": 0.0137744641,
+            "speed": 0.0004858002,
+            "acceleration": 5.15211e-05,
+            "jerk": 1.31962e-05
+          }
+        }
+      }
+    },
+    "swipe": {
+      "frames": 229,
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "av_ms": 10,
+      "silent_mouth_ms": 0,
+      "still_frames": 2,
+      "cuts": [
+        0.0,
+        2.105,
+        6.21,
+        7.623
+      ],
+      "image": "259dd7172002a1538270d3f4b1ec96a6ba46e38d6ba149c18e8070685f9141a5",
+      "pcm": "e8dad67e399306afc8db37e34334cefd7a17c3a04695aaadb1d0a1a79a00d487",
+      "mouth": "91421794f0cf1d3272b6b3081c4c9ec9ec13dcec76ad7fde9fbbefee8f32faf4",
+      "srt": "3e90f06fa8a83e5c6fdeab1190b9ece683597b453362b36430651df8ec897da8",
+      "audio": {
+        "frames": 358,
+        "sha256": "e88ea32e3d2baf3c83e27d2004ab7f2119562f059e174198995e19860a69ed55"
+      },
+      "before": {
+        "elapsed": 19.171,
+        "video": "0a3e2af2d7bb46dcc01bc65dd0159d8fa698821e237a5b9fcd781005ee7292c9",
+        "track": {
+          "turn": {
+            "range_rms": 0.0371730425,
+            "speed": 0.0036393603,
+            "acceleration": 0.0008530729,
+            "jerk": 0.0002907852
+          },
+          "gaze": {
+            "range_rms": 0.9269662443,
+            "speed": 0.1353371165,
+            "acceleration": 0.0667256309,
+            "jerk": 0.0598984828
+          },
+          "posture": {
+            "range_rms": 0.1157066587,
+            "speed": 0.0224554111,
+            "acceleration": 0.0081372225,
+            "jerk": 0.0040993945
+          },
+          "affect": {
+            "range_rms": 0.2112104804,
+            "speed": 0.02336147,
+            "acceleration": 0.0083278624,
+            "jerk": 0.0090415274
+          },
+          "chest": {
+            "range_rms": 0.009459901,
+            "speed": 0.0006731091,
+            "acceleration": 0.000123618,
+            "jerk": 3.94554e-05
+          },
+          "neck": {
+            "range_rms": 0.0133155458,
+            "speed": 0.0011107943,
+            "acceleration": 0.0002308145,
+            "jerk": 7.44903e-05
+          },
+          "hair": {
+            "range_rms": 0.004693177,
+            "speed": 0.0010544572,
+            "acceleration": 0.0003493512,
+            "jerk": 0.0001360606
+          },
+          "wrists": {
+            "range_rms": 0.0168318386,
+            "speed": 0.001733059,
+            "acceleration": 0.0003815062,
+            "jerk": 0.000128085
+          }
+        }
+      },
+      "after": {
+        "elapsed": 19.957,
+        "video": "75bfe53200ad741290357decef7ae8f1e9402fd6b456d404ba85f5421b732761",
+        "track": {
+          "turn": {
+            "range_rms": 0.0371861632,
+            "speed": 0.0036385453,
+            "acceleration": 0.0008497351,
+            "jerk": 0.000288326
+          },
+          "gaze": {
+            "range_rms": 0.9245286348,
+            "speed": 0.1313873595,
+            "acceleration": 0.0602745469,
+            "jerk": 0.0503087166
+          },
+          "posture": {
+            "range_rms": 0.1126850239,
+            "speed": 0.0203820949,
+            "acceleration": 0.0068487066,
+            "jerk": 0.0030882743
+          },
+          "affect": {
+            "range_rms": 0.2099634618,
+            "speed": 0.0222575626,
+            "acceleration": 0.0056508422,
+            "jerk": 0.003441749
+          },
+          "chest": {
+            "range_rms": 0.0094623819,
+            "speed": 0.000672515,
+            "acceleration": 0.0001225921,
+            "jerk": 3.80576e-05
+          },
+          "neck": {
+            "range_rms": 0.0133214983,
+            "speed": 0.0011096351,
+            "acceleration": 0.0002288307,
+            "jerk": 7.29632e-05
+          },
+          "hair": {
+            "range_rms": 0.0046933206,
+            "speed": 0.0010511149,
+            "acceleration": 0.0003466383,
+            "jerk": 0.0001344393
+          },
+          "wrists": {
+            "range_rms": 0.0168398797,
+            "speed": 0.0017207984,
+            "acceleration": 0.0003688169,
+            "jerk": 0.0001197254
+          }
+        }
+      },
+      "pickup": {
+        "frames": 123,
+        "held_frames": 123,
+        "min_visible": 0.7606,
+        "min_contact": 46.69
+      }
+    },
+    "transfer": {
+      "frames": 305,
+      "renderer": "Intel(R) Iris(R) Xe Graphics",
+      "av_ms": 9,
+      "silent_mouth_ms": 0,
+      "still_frames": 6,
+      "cuts": [
+        0.0,
+        1.993,
+        6.614,
+        10.158
+      ],
+      "image": "be72822480272888bbfa4ec1ea884dc6d3a5005e22169fd5e0e4b000c769edae",
+      "pcm": "ced62b4295fdb71a90ba4746edf60cca8cd332c8ec2dfa7bdced8af81ee3a7a3",
+      "mouth": "0a0e3e2ab5abb048a5a029626e9c0e3261db79cbbcae1a1d56454fe30e196807",
+      "srt": "ef38dfbd19447e411bbe2e89de3716cd13fd66d256db32ab9f1c97330eb56569",
+      "audio": {
+        "frames": 477,
+        "sha256": "ae98f0c5f6a37a49be75e07b873367cc8f572b934ea401073bfbb54949be8821"
+      },
+      "before": {
+        "elapsed": 20.723,
+        "video": "6e54ae853fe31b88b09c9e76ea29eeb9bf60b403b0b6b196b3f7f96534671419",
+        "track": {
+          "turn": {
+            "range_rms": 0.0398848546,
+            "speed": 0.0030763247,
+            "acceleration": 0.000656133,
+            "jerk": 0.0002238262
+          },
+          "gaze": {
+            "range_rms": 1.0359637937,
+            "speed": 0.163007237,
+            "acceleration": 0.0887278708,
+            "jerk": 0.081707342
+          },
+          "posture": {
+            "range_rms": 0.1214812553,
+            "speed": 0.0191390698,
+            "acceleration": 0.0070615717,
+            "jerk": 0.0041402142
+          },
+          "affect": {
+            "range_rms": 0.1805309789,
+            "speed": 0.0196919407,
+            "acceleration": 0.0070343436,
+            "jerk": 0.0074161934
+          },
+          "chest": {
+            "range_rms": 0.0129727367,
+            "speed": 0.0007194121,
+            "acceleration": 0.0001148118,
+            "jerk": 3.46289e-05
+          },
+          "neck": {
+            "range_rms": 0.0169753508,
+            "speed": 0.0010857164,
+            "acceleration": 0.0001948338,
+            "jerk": 6.05186e-05
+          },
+          "hair": {
+            "range_rms": 0.003689077,
+            "speed": 0.0007930268,
+            "acceleration": 0.0002651986,
+            "jerk": 0.0001071104
+          },
+          "wrists": {
+            "range_rms": 0.0271360961,
+            "speed": 0.0021691493,
+            "acceleration": 0.0004142246,
+            "jerk": 0.0001486462
+          }
+        }
+      },
+      "after": {
+        "elapsed": 22.382,
+        "video": "5cd5cbcaaa7dd54a02c9176751161e5bd82ceab98167437b5af5819183463ccf",
+        "track": {
+          "turn": {
+            "range_rms": 0.0398960366,
+            "speed": 0.0030756643,
+            "acceleration": 0.0006525871,
+            "jerk": 0.0002211301
+          },
+          "gaze": {
+            "range_rms": 1.0328151204,
+            "speed": 0.1572047742,
+            "acceleration": 0.0797914016,
+            "jerk": 0.0668569073
+          },
+          "posture": {
+            "range_rms": 0.1193997598,
+            "speed": 0.017376163,
+            "acceleration": 0.0057379769,
+            "jerk": 0.0027088159
+          },
+          "affect": {
+            "range_rms": 0.179492963,
+            "speed": 0.0187181111,
+            "acceleration": 0.0049942015,
+            "jerk": 0.0027839938
+          },
+          "chest": {
+            "range_rms": 0.0129743007,
+            "speed": 0.000719095,
+            "acceleration": 0.0001138703,
+            "jerk": 3.32864e-05
+          },
+          "neck": {
+            "range_rms": 0.0169802643,
+            "speed": 0.0010851926,
+            "acceleration": 0.0001931479,
+            "jerk": 5.90824e-05
+          },
+          "hair": {
+            "range_rms": 0.0036887581,
+            "speed": 0.0007895387,
+            "acceleration": 0.0002624,
+            "jerk": 0.0001054392
+          },
+          "wrists": {
+            "range_rms": 0.0271502863,
+            "speed": 0.0021542071,
+            "acceleration": 0.0003954721,
+            "jerk": 0.0001371959
+          }
+        }
+      },
+      "pickup": {
+        "frames": 139,
+        "held_frames": 139,
+        "min_visible": 0.9502,
+        "min_contact": 60.3
+      }
+    }
+  },
+  "shirt": {
+    "before": {
+      "video_sha256": "89d503e02cb03ee1634dd5c8a4b7f4e00beb7d2b7ddf857e31cf27501ffe9a28",
+      "iou": [
+        0.92591,
+        0.97137
+      ],
+      "detected": 454,
+      "five_tips": 454,
+      "passed": true,
+      "av_duration_ms": 13.333,
+      "sleeve_cream": [
+        0.0,
+        0.0
+      ],
+      "max_scale_step_including_cuts": 0.8681246898904966,
+      "max_xy_step_including_cuts": 0.08196543235456545
+    },
+    "after": {
+      "video_sha256": "711f3a360c39e832e3999f0d05753c41ebf4f63eeb2b2494aa613287e86f0383",
+      "iou": [
+        0.92541,
+        0.97344
+      ],
+      "detected": 454,
+      "five_tips": 454,
+      "passed": true,
+      "av_duration_ms": 13.333,
+      "sleeve_cream": [
+        0.0,
+        0.0
+      ],
+      "max_scale_step_including_cuts": 0.025075367971678145,
+      "max_xy_step_including_cuts": 0.004248177442183035
+    }
+  },
+  "resume": {
+    "reused": 120,
+    "rgb": {
+      "frames": 454,
+      "sha256": "a9aaecb0683df9b604d600b0585291ee96ae3a9dd60b989b0ddeffb88349eeaa"
+    }
+  }
+}

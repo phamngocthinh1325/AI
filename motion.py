@@ -30,8 +30,8 @@ class Shot:
 
     @property
     def coordinated_wear(self):
-        # Only the calibrated front portrait shares the shirt/glasses anchors.
-        return bool(self.direction and self.gesture == 1 and not self.portrait and self.mouth[2])
+        return bool(self.direction and self.gesture == 1 and self.mouth[2] and
+                    (not self.portrait or (self.portrait=="body" and self.direction.get("wardrobe"))))
 
     def crop(self, box, interaction="", contact=(0., 0.)):
         def shift(p):
@@ -305,7 +305,10 @@ def scheduled_action(shot, start, end, speech, tone):
         action = Action(hit, min(end-.80*speed,hit+1.15), .71*speed, .72*speed)
     kinds = {"ear": ("wear","touch"), "point": ("point",),
              "collar": ("touch","wear"), "neckline": ("touch","wear")}.get(shot.interaction)
-    if not enabled() or not kinds:
+    # Allow the same safe arrival and departure on worn shots opened
+    # directly from the upload form without the optional Motion 3 preset.
+    worn=bool(getattr(shot,"direction",None) and shot.direction.get("wardrobe"))
+    if (not enabled() and not worn) or not kinds:
         return action
     from action_plan import cue, forbidden
     if forbidden(entries, kinds, start, end):
@@ -321,6 +324,11 @@ def scheduled_action(shot, start, end, speech, tone):
     tempo = min(1.14, max(.88, .76+float(np.median(spans)))) if spans else 1.
     lift = min(.86, max(.65, action.lift*tempo), duration*.26)
     lower = min(.88, max(.70, action.lower*tempo), duration*.28)
+    if worn and shot.interaction=="neckline":
+        # Reserve a short still interval after the camera settles and before
+        # the next move. The visible arc is shorter than the full arm travel.
+        lift = min(.84,max(.70,.76*tempo),duration*.305)
+        lower = min(.91,max(.74,.81*tempo),duration*.32)
     earliest = start+max(.55, lift+.10)
     latest = end-lower-.08-min(.45,duration*.18)
     contact = max(earliest, min(target, latest))
@@ -404,6 +412,7 @@ uniform vec3 ear;
 uniform float carry;
 uniform vec3 chest, cervical, framing;
 uniform bool coordinatedWear;
+uniform vec3 fabric;
 uniform vec4 lag;
 uniform vec3 camera, turn, posture;
 uniform vec4 supportMove;
@@ -463,6 +472,21 @@ vec4 projectPoint(vec2 uv) {
         p=joint(p,root,vec3(.012*breath-.024*abs(lean)-.008*accent,
                             .065*lean+.014*sin(1.18*time)+.052*carry,sway-.020*lean),torso);
         p.y+=.009*breath*torso;
+        if (coordinatedWear && any(notEqual(fabric,vec3(0.)))) {
+            // Rotate the trunk and head together. Lift the outer sleeve and
+            // attached arm from the clavicle. Keep the print off the strain field.
+            p=joint(p,rest(vec2(.51,.62)),vec3(0.,fabric.z,0.),torso);
+            float dx=uv.x-.52;
+            float rise=mix(fabric.x,fabric.y,smoothstep(-.07,.07,dx));
+            float arm=person*smoothstep(.37,.47,uv.y)*smoothstep(.145,.32,abs(dx));
+            arm*=1.-smoothstep(.70,1.,uv.y);
+            p=joint(p,rest(vec2(.52+side*.16,.46)),vec3(0.,0.,side*rise),arm);
+            // Move the existing side folds towards the elevated armpit.
+            float folds=person*smoothstep(.16,.23,abs(dx))*(1.-smoothstep(.25,.31,abs(dx)));
+            folds*=smoothstep(.51,.66,uv.y)*(1.-smoothstep(.73,.86,uv.y));
+            p.y+=folds*.22*rise;
+            p.z-=folds*.07*abs(rise);
+        }
         if (gesture==12) {
             float upper=person*(1.-smoothstep(.39,.535,uv.y));
             float sleeve=upper*smoothstep(.44,.625,uv.x);
@@ -646,7 +670,7 @@ vec4 projectPoint(vec2 uv) {
     p=mix(original,p,min(edge.x,edge.y));
     vec2 plane=p.xy-camera.xy+camera.xy*p.z/2.1;
     vec4 clip=vec4(plane/vec2(.5625,1.),p.z-2.,p.z-camera.z);
-    if(gesture==13 && framing.x>0.) clip.xy=clip.xy*framing.x+clip.w*framing.yz;
+    if((gesture==13 || coordinatedWear) && framing.x>0.) clip.xy=clip.xy*framing.x+clip.w*framing.yz;
     return clip;
 }
 """
@@ -667,6 +691,7 @@ uniform int gesture;
 uniform bool hasItem, splitActor;
 uniform sampler2D actorRoom;
 uniform vec3 framing;
+uniform bool coordinatedWear;
 uniform vec3 camera;
 uniform sampler2DArray mouthAtlas, eyeAtlas;
 uniform vec4 lips, eyes;
@@ -779,7 +804,7 @@ void main() {
         // separate plane in lens coordinates, never a sample of moving UVs.
         vec2 view=gl_FragCoord.xy/vec2(textureSize(scene,0));
         view.y=1.-view.y;
-        if (gesture==13 && framing.x>0.)
+        if ((gesture==13 || coordinatedWear) && framing.x>0.)
             view=.5+(view-.5-.5*vec2(framing.y,-framing.z))/framing.x;
         vec2 base=.5+(view-.5)*(1.-camera.z/2.1);
         float coverage=texture(actorRoom,coords).a;

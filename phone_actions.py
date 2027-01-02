@@ -128,19 +128,21 @@ def swipe(t, vector):
     y = .515+dy*(stroke-.5)*.375
     # Release the pad before the hand retracts.
     # Give the fingertip room to leave the glass before full retraction.
-    end = 1.02 if gesture_timing.enabled() else .93
+    end = 1.10 if gesture_timing.enabled() else .93
     height = .26*(1.-progress)+.08*step(t, .79, end)
     return x, y, height, progress, wrist, digits
 
 
-def adjust(tr, event, t, wide, ear=None):
+def adjust(tr, event, t, wide, ear=None, *, lock_width=None):
     """Apply one 3D rigid device transform shared by both hands and QA."""
     x, y, width, height, pivot, yaw, roll, *tail = tr
     action = event["action"]
     if action == "transfer":
         if gesture_timing.enabled():
             from flight import progress
-            handover = progress((t+.50)/1.52,1.52)
+            # Spread the load shift over the entering and exiting wrists.
+            # The overlap stays centred on the two-hand preload interval.
+            handover = progress((t+.72)/1.92,1.92)
         else:
             handover = step(t, -.44, .96)
         if wide and t > 0:
@@ -158,6 +160,11 @@ def adjust(tr, event, t, wide, ear=None):
         still = step(t, -1.1, -.35)-step(t, 1.0, 1.76)
         x += still*(365.-x)
         y += still*(526.-y)
+        if lock_width is not None:
+            factor = lock_width/width
+            width, height = lock_width, height*factor
+            if tail:
+                tail[0] *= factor
         roll += still*(-.10-roll)
         yaw *= 1.-still
     elif action == "ear" and wide:

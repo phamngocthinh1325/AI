@@ -37,7 +37,7 @@ def _plate(kind, predict):
         from presenter import separate
         base = separate()[0]
     else:
-        path = "static/linh.png" if kind == "front" else "assets/hand.png"
+        path = {"front":"static/linh.png","hand":"assets/hand.png","body":"assets/body.png"}[kind]
         with Image.open(ROOT/path) as src:
             base = src.convert("RGB").resize((941, 1672))
     prob = np.asarray(predict("u2netp", base, (320, 320)), dtype="f4")
@@ -74,9 +74,11 @@ def _fill(image, mask):
 def prepare(image, shot, predict):
     """Return a stationary RGB plate plus actor alpha, or None if uncalibrated."""
     kind = {1:"front", 12:"desk", 13:"hand", 14:"hand"}.get(shot.gesture)
+    if shot.portrait == "body" and shot.coordinated_wear:
+        kind = "body"
     if kind is None or (kind == "front" and shot.portrait):
         return None
-    x, y, w = {"front":(497,561,104), "hand":(342,574,112), "desk":(268,366,51)}[kind]
+    x, y, w = {"front":(497,561,104), "body":(474,248,44), "hand":(342,574,112), "desk":(268,366,51)}[kind]
     if shot.mouth[2] != w:
         return None
     plate = _plate(kind, predict)

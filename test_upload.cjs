@@ -26,6 +26,7 @@ function studio(search = "", simulate) {
   const html = fs.readFileSync("templates/index.html", "utf8");
   for (const [,id] of html.matchAll(/ id="([\w-]+)"/g)) nodes[id] = new Control();
   nodes.auto.checked = nodes.music.checked = nodes.captions.checked = true;
+  nodes.tryOn.checked = /id="tryOn" checked/.test(html);
   nodes.delivery.value = "natural";
   nodes.tone.value = "friendly";
   nodes.group.value = "auto";
@@ -75,6 +76,7 @@ for (const mode of ["select","drop"]) {
     assert.equal(posts[0].body.get("images").size, file.size);
     assert.equal(posts[0].body.get("sample"), null);
     assert.equal(posts[0].body.get("presentation"), "auto");
+    assert.equal(posts[0].body.get("try_on"), "1");
     assert.equal(nodes.error.textContent, "");
     assert.equal(nodes.player.src, "/media/" + id + ".mp4");
     assert.equal(nodes.player.paused, false);
@@ -89,6 +91,7 @@ test("manual presentation reaches the server and clears for the next product", a
   nodes.files.onchange({target:{files:[new File(["image"], "chair.jpg")]}});
   await tick();
   assert.equal(posts[0].body.get("presentation"), "floor");
+  assert.equal(posts[0].body.get("try_on"), "0");
   assert.equal(posts[0].body.get("group"), "furniture");
   nodes.reset.onclick();
   assert.equal(nodes.presentation.value, "auto");
@@ -348,10 +351,36 @@ test("enhanced demo sends all choices with SRT, recording and real image angles"
   assert.equal(form.get("presentation"),"demo");
   assert.equal(form.get("srt").name,"text.srt");
   assert.equal(form.get("voice").name,"voice.wav");
+  assert.equal(form.get("try_on"),"0");
+  assert.equal(nodes.tryOnPanel.hidden,true);
   assert.equal(form.getAll("images").length,2);
   assert.match(nodes.checks.textContent,/Giới thiệu trên bàn\./);
   assert.match(nodes.checks.textContent,/Không xác định được điểm cầm\./);
   assert.equal(nodes.productInteraction.value,"hold");
+});
+
+test("wear mode leaves SRT controls open and reports the fitted image",async()=>{
+  const {nodes,posts}=studio("?mode=demo", (path,opts,n,id)=>Response.json({
+    id,state:"done",presentation:"wear",checks:{try_on:{source:2,shots:4,presentation:"demo"},
+      angles:["listen","adjust","worn_detail","portrait"],warnings:[]}
+  }));
+  nodes.files.onchange({target:{files:[new File(["a"],"side.png"),new File(["b"],"front.png")]}});
+  await submitDemo(nodes);
+  assert.equal(posts[0].body.get("try_on"),"1");
+  assert.match(nodes.checks.textContent,/Ảnh 2 dùng xuyên suốt 4 cảnh/);
+  assert.match(nodes.checks.textContent,/Cận cảnh trên người/);
+  assert.equal(nodes.flow.checked,true);
+  assert.equal(nodes.direction.value,"demo");
+});
+
+test("disabling fitting restores original composition and sends opt-out",async()=>{
+  const {nodes,posts}=studio();
+  nodes.tryOn.checked=false;
+  nodes.tryOn.onchange();
+  assert.equal(nodes.faithfulRow.hidden,false);
+  nodes.files.onchange({target:{files:[new File(["a"],"shirt.png")]}});
+  await tick();
+  assert.equal(posts[0].body.get("try_on"),"0");
 });
 
 test("switching away from multi-angle hides controls and omits enhanced fields",async()=>{

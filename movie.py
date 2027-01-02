@@ -245,7 +245,7 @@ def work_files(parent):
 def render(images, title, lines, dest, tone="friendly", captions=True, music=True,
            update=lambda *args: None, *, group="other", sample=None, delivery="natural",
            presentation="auto", report=None, quality="standard", highlight=True,
-           faithful=True, audit=None, timeline=None, journal=None, motion_options=None):
+           faithful=True, audit=None, timeline=None, journal=None, motion_options=None, try_on=False):
     if quality not in PROFILES:
         raise ValueError("Cấu hình xuất video không hợp lệ.")
     size,mbps = PROFILES[quality]
@@ -261,6 +261,17 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
         sample=None
         if len(images)!=1:
             raise ValueError("Quay liền cảnh cần đúng một ảnh. Tắt chế độ này để dùng nhiều ảnh.")
+    wearing = ""
+    fixed = flow
+    if (try_on and not sample and presentation in ("auto","demo","flow")
+            and (not motion_options or motion_options["interaction"] in ("auto","demonstrate"))):
+        import wardrobe
+        from pickup import category
+        wearing = wardrobe.family(group,title)
+        if wearing or (not flow and category(group,title)):
+            demo,flow = True,False
+            motion_options = motion_options or dict(mode="enhanced", style="natural",
+                                                   intensity="natural", interaction="auto")
     male = presentation=="minh" and not flow
     if male:
         captions = False
@@ -284,6 +295,11 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
         if cached:
             plan,mode,angles,notices,masked=journal.plan()
             shots=plan[0]
+        elif wearing:
+            mode = "wear"
+            plan,angles,notes = wardrobe.arrange(images,wearing,speech,motion_options,fixed)
+            shots,masked = plan[0],True
+            notices.extend(notes)
         elif demo:
             mode="demo"
             plan,angles,notes=filming.arrange(images,group,title,speech,size,motion_options)
@@ -304,6 +320,8 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
             modes = []
             shots = plates(images, group, title, sample, presentation, modes.append, size=size, faithful=faithful)
             mode = modes[0]
+        if wearing:
+            lock = wardrobe.validate(shots,wearing)
         if report:
             report(mode)
         if not cached:
@@ -313,6 +331,8 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                 journal.characters(plan,mode,angles,notices,masked)
         results = preflight(speech,lines,*plan,images,mode,sample)
         results["warnings"].extend(notices)
+        if wearing:
+            results["try_on"] = dict(lock,presentation=presentation)
         if demo:
             results["angles"]=angles
         cues=None
@@ -324,6 +344,12 @@ def render(images, title, lines, dest, tone="friendly", captions=True, music=Tru
                 cues=Choreography(speech,plan,cues,tone)
                 import cinema, coupling, reach_model, kinetic
                 models=dict(body=coupling.selected(),lips=cinema.selected(),reach=reach_model.selected())
+                if wearing in ("top","collared"):
+                    import drape
+                    models["sleeves"] = drape.selected()
+                import continuity
+                if continuity.enabled():
+                    models["continuity"]=True
                 if kinetic.enabled():
                     models["kinetic"]=True
                 if gesture_timing.enabled():

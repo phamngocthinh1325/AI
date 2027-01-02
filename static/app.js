@@ -120,7 +120,12 @@ const isFlow = () => !isMinh() && $("flow").checked;
 const multi = () => isFlow() && $("direction").value === "demo";
 const fixed = () => isFlow() && !multi();
 const enhanced = () => multi() && $("motionQuality").value === "enhanced";
+function canTryOn() {
+  return !sample && !isMinh() && (isFlow() || $("presentation").value === "auto") &&
+    (!enhanced() || ["auto","demonstrate"].includes($("productInteraction").value));
+}
 function updateMotion() {
+  $("tryOnPanel").hidden = !canTryOn();
   $("motionPanel").hidden = !multi();
   $("motionQuality").disabled = !multi();
   $("motionSettings").hidden = $("motionSettings").disabled = !enhanced();
@@ -149,7 +154,7 @@ function updateTracks() {
   $("exampleTrack").href = multi() ? "/static/linh-demo.srt" : "/static/linh-flow.srt";
   $("angleHint").textContent = multi()
     ? "Chọn 1–5 ảnh cùng sản phẩm, ảnh đầu tiên cần thấy trọn vật. Tỷ lệ chỉ mang tính minh họa."
-    : "Dùng một ảnh. Linh giới thiệu sản phẩm trên bàn, máy quay giữ nguyên góc.";
+    : "Dùng một ảnh. Máy quay giữ nguyên góc khi Linh mặc thử hoặc giới thiệu trên bàn.";
   $("photoLimit").textContent = fixed() ? "JPG, PNG, WebP · Một ảnh, tối đa 10 MB" : "JPG, PNG, WebP · Tối đa 5 ảnh, 10 MB mỗi ảnh";
   $("script").disabled = live && !!sub;
   $("price").disabled = $("targetSeconds").disabled = $("notes").disabled =
@@ -194,10 +199,11 @@ function refresh() {
     (sample || files.length ? "Tạo lại video" : "Chọn ảnh mới") : "Tạo video";
   $("group").disabled = !!sample;
   $("localMode").hidden = !!sample || isMinh() || isFlow();
-  $("faithfulRow").hidden = $("fitHint").hidden = !!sample || isMinh() || isFlow() || $("presentation").value!=="auto";
+  $("faithfulRow").hidden = $("fitHint").hidden = $("tryOn").checked || !!sample || isMinh() || isFlow() || $("presentation").value!=="auto";
   $("highlight").disabled = !$("captions").checked;
   $("format").textContent = "MP4 · " + ($("quality").value==="draft"?"720 × 1280":"1080 × 1920") + " · 30 fps";
 }
+$("tryOn").onchange = refresh;
 $("script").oninput = updateTracks;
 $("captions").onchange = $("quality").onchange = $("presentation").onchange = refresh;
 function resetResult() {
@@ -355,7 +361,7 @@ function show(data) {
     const active = [models?.actions === 3 ? "Motion 3" : models?.kinetic && "Motion 2", models?.body === "balanced" && "thân và cổ", models?.lips === "refined" && "khẩu hình",
                     models?.reach === "adaptive" && "cầm chai và hộp"].filter(Boolean);
     const motionInfo = active.length ? "Cấu hình mô hình mới · " + active.join(", ") + "." : "";
-    const labels={handheld:"Linh cầm điện thoại",pickup:"Cầm và xoay",listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};
+    const labels={showcase:"Phom khi mặc",worn_detail:"Cận cảnh trên người",handheld:"Linh cầm điện thoại",pickup:"Cầm và xoay",listen:"Đeo / mặc",adjust:"Chỉnh sản phẩm",table:"Trên bàn",floor:"Đứng cạnh",detail:"Cận chi tiết",palm:"Trên tay",photo:"Ảnh gốc",side:"Góc nghiêng",portrait:"Cận mặt"};
     const action = result.motion_v3?.phone_action;
     if (action?.action === "transfer") labels.pickup = "Đổi tay cầm máy";
     if (action?.action === "swipe") labels.pickup = "Vuốt màn hình";
@@ -365,14 +371,18 @@ function show(data) {
         "Đưa máy lên tai" : labels[k] || "Sản phẩm"));
     const contact=result.pickup ? "Cầm sản phẩm · " + result.pickup.held_frames + " khung cận khi cầm · phần nhìn thấy tối thiểu " + Math.floor(result.pickup.min_visible*100) + "%" : "";
     const restored=data.checkpoint?.reused_frames ? "Đã dùng lại "+data.checkpoint.reused_frames+" khung từ lần dựng trước." : "";
-    $("checks").textContent = [stats,motionInfo,decision,angles.join(" · "),contact,restored,...(result.warnings || [])].filter(Boolean).join("\n");
+    const fit = result.try_on;
+    const wardrobe = fit ? "Mặc thử · Ảnh " + fit.source + " dùng xuyên suốt " + fit.shots + " cảnh." : "";
+    $("checks").textContent = [stats,wardrobe,motionInfo,decision,angles.join(" · "),contact,restored,...(result.warnings || [])].filter(Boolean).join("\n");
     $("checks").hidden = !$("checks").textContent;
   }
   if (data.presentation) {
-    $("flow").checked = ["flow","demo"].includes(data.presentation);
-    if ($("flow").checked) $("direction").value = data.presentation;
+    const mode = result?.try_on?.presentation || data.presentation;
+    $("flow").checked = ["flow","demo"].includes(mode);
+    if ($("flow").checked) $("direction").value = mode;
+    if (result?.try_on && !pending?.fields) $("tryOn").checked = true;
     // Restore choices on history/reload without replacing edits after a live submit.
-    if (data.presentation === "demo" && !pending?.fields) {
+    if (mode === "demo" && !pending?.fields) {
       const motion = result?.motion_v3;
       $("motionQuality").value = motion?.mode === "enhanced" ? "enhanced" : "standard";
       $("reviewStyle").value = motion?.style || "natural";
@@ -486,6 +496,7 @@ async function create() {
   }
   form.set("quality",$("quality").value || "standard");
   form.set("highlight",$("highlight").checked?"1":"0");
+  form.set("try_on", canTryOn() && $("tryOn").checked ? "1" : "0");
   form.set("faithful",$("faithful").checked?"1":"0");
   form.set("presentation", isMinh() ? "minh" : multi() ? "demo" : isFlow() ? "flow" : sample ? "auto" : $("presentation").value || "auto");
   // Keep the original payload for standard, single-shot and Minh reviews.

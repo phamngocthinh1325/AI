@@ -322,7 +322,7 @@ class Camera:
         self.action = action
         self.direction = shot.direction
         self.program["supportMove"] = (0.,0.,0.,0.)
-        self.lens = shot.detail_view if shot.gesture==13 else ()
+        self.lens = shot.detail_view if shot.gesture==13 or shot.coordinated_wear else ()
         if shot.portrait=="minh" and "minh" not in self.surfaces:
             with np.load(Path(__file__).with_name("assets")/"minh_face.npz",allow_pickle=False) as data:
                 for k in ("minh","minh_pivot"):
@@ -354,9 +354,10 @@ class Camera:
         eyes = shot.landmarks(shot.eyes)
         self.program["eyes"] = eyes if prefix or not shot.portrait else (0., 0., 0., 0.)
         self.wearing = shot.coordinated_wear
-        self.program["coordinatedWear"] = self.wearing
-        if self.arm:
-            self.arm.prog["coordinatedWear"] = self.wearing
+        for shader in (self.program,self.arm.prog) if self.arm else (self.program,):
+            shader["coordinatedWear"] = self.wearing
+            shader["fabric"] = (0.,0.,0.)
+            shader["framing"] = self.lens or (0.,0.,0.)
         self.gesture = shot.gesture
         self.program["gesture"] = shot.gesture
         # A supported phone is drawn in the hand pass after the presenter.

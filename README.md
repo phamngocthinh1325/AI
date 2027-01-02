@@ -1,6 +1,21 @@
 # Linh Studio
 
-Ứng dụng Windows ghép ảnh sản phẩm vào cảnh review với hai nhân vật ảo, Linh và Minh. Video dọc mặc định 1080 × 1920, 30 hình/giây khi dựng trên máy, giọng nữ tiếng Việt, có tùy chọn nhạc nền và phụ đề.
+Ứng dụng Windows dựng video review từ ảnh sản phẩm với hai nhân vật ảo, Linh và Minh. Video dọc mặc định 1080 × 1920, 30 hình/giây khi dựng trên máy, giọng nữ tiếng Việt, có tùy chọn nhạc nền và phụ đề.
+
+## Chuyển động và thao tác sản phẩm
+
+Đóng phiên cũ, mở `Linh Studio - Motion 3.cmd` để dùng bộ trọng số ngoại tuyến cho đầu, thân, cổ và cổ tay. Để thử với điện thoại, chọn **Nhiều góc · Dùng thử → Nâng cao → Minh họa cách dùng**. Dùng ảnh mặt màn hình cho động tác vuốt. Với áo, giữ **Mặc thử trên Linh** và nhắc đến cổ áo trong câu đủ dài để kiểm tra động tác chạm.
+
+[Đối chiếu sáu cặp video trên máy dựng](output/pilot/continuity-01/index.html) · [Kết quả huấn luyện, kiểm thử và cách tắt bộ lọc](MOTION_CONTINUITY.md). Trang xem nằm trong `output` và không đi cùng bản Git.
+
+## Mặc thử trên Linh
+
+Đóng phiên cũ, chạy `& '.\Linh Studio - Motion 3.cmd'` trong PowerShell từ thư mục dự án. Chọn Linh và giữ **Mặc thử trên Linh** bật. Tải ảnh áo chính diện, đủ thân và hai tay ngắn, nền trơn hoặc PNG trong suốt. Với ảnh áo phù hợp, mỗi góc quay dùng cùng bề mặt trang phục, kể cả cảnh cận và cảnh kết. Hãy xem kỹ phần cổ, tay áo, màu và tỷ lệ hình in trước khi đăng.
+
+- [Video đối chiếu và kết quả huấn luyện](WEAR_REPORT.md) · [Mặc định](output/pilot/wear-02/direct.mp4) · [Trọng số thử nghiệm](output/pilot/wear-02/ridge.mp4) · [Chỉ tải ảnh](output/6d8a771fac1f4800bfe5cc3c51314177.mp4). Các video thử nằm trên máy dựng, ngoài Git.
+- Chế độ này dùng ảnh Linh và khuôn 2.5D cố định. Không đo size, suy ra mặt sau hay tạo dáng đi. Hỗ trợ tốt nhất hiện tại là áo thun tay ngắn. Các khuôn khác đang thử nghiệm. Khi ảnh đã nhận diện là đồ mặc hoặc đeo nhưng không khớp khuôn, hãy dùng ảnh khác, sửa nhóm hoặc chủ động tắt mặc thử.
+- Chế độ mẫu, Minh, bố cục thủ công và chính sách chỉ cầm, để bàn hoặc không tương tác giữ cách dựng riêng. Với ảnh tải lên của Linh, `try_on=1` mặc định ở `auto`, `flow`, `demo`. Gửi `try_on=0` hoặc chạy `python ai.py --render anh.png --no-try-on` để dùng bộ dựng cũ. `checks.try_on` ghi nhóm khuôn, số thứ tự ảnh, mã bề mặt và số cảnh nếu mặc thử thực sự được dùng.
+- Không cần tải mô hình mới hay nhập khóa API để mặc thử. Cách cài Python, FFmpeg và mô hình nền có ở mục **Cài trên máy Windows khác**. Trọng số tùy chọn `assets/drape.npz` đi cùng mã. Đổi `LINH_DRAPE_MODEL` trước khi khởi chạy, giữ cùng cấu hình khi tiếp tục một lượt bị gián đoạn.
 
 [Motion 3 · Nhịp tay, ánh mắt và lời thoại](MOTION_3.md) · Đóng phiên cũ rồi mở `Linh Studio - Motion 3.cmd`. Thử **Nhiều góc · Dùng thử → Nâng cao → Minh họa cách dùng** hoặc chọn Minh để chỉ vào sản phẩm. [Xem sáu cặp A/B trên máy đã dựng](output/pilot/motion-3-01/index.html). Chỉ số quỹ đạo đo nhịp, chưa đánh giá được mức độ giống người thật.
 
@@ -10,7 +25,7 @@
 
 [Báo cáo Motion V3, video đối chiếu và cách đo](MOTION_V3_REPORT.md)
 
-Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **Chuyển động → Nâng cao** để điều chỉnh phong cách, mức cử chỉ và cách tương tác với sản phẩm. Tiêu chuẩn vẫn được chọn mặc định. Khi không xác nhận được điểm cầm, Linh chuyển sang cảnh bàn và ảnh gốc. Cinematic AI chưa khả dụng trên cấu hình đã thử.
+Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **Chuyển động → Nâng cao** để điều chỉnh phong cách, mức cử chỉ và cách tương tác với sản phẩm. Tiêu chuẩn vẫn được chọn mặc định. Với vật cầm tay, khi không xác nhận được điểm cầm, Linh có thể dùng cảnh bàn và ảnh gốc. Cinematic AI chưa khả dụng trên cấu hình đã thử.
 
 [Cầm điện thoại bằng một tay](HANDHELD_PHONE.md) trong cảnh nói và cảnh cận. Chọn **Nhiều góc · Dùng thử → Nâng cao**, nhập tên có chữ “điện thoại”, tải một ảnh thẳng thấy hai cạnh và đáy máy. Dùng lời dài ít nhất 7,6 giây. Chọn **Cầm trên tay** để giữ ổn định hoặc **Minh họa cách dùng** để [đổi tay, vuốt màn hình hoặc đưa máy lên tai](PHONE_ACTIONS.md). Mỗi video hỗ trợ một thao tác theo câu nói ở khoảng giữa đoạn. Dùng ảnh màn hình để vuốt hoặc mặt lưng để nghe. [Kết quả huấn luyện độ mở ngón và nhịp tay](PHONE_REACH_TRAINING.md).
 
@@ -28,7 +43,7 @@ Trong [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo), chọn **
 
 Mở **Linh Studio.cmd** hoặc chạy `python ai.py`. Ứng dụng chỉ lắng nghe trên [127.0.0.1:7860](http://127.0.0.1:7860/). Tệp CMD mở lại phiên đang chạy nếu có.
 
-1. Kéo vào từ 1 đến 5 ảnh của cùng một sản phẩm. Ảnh đầu tiên dùng để nhận diện màu, tách nền và ghép vào cảnh. Các ảnh sau bổ sung góc nhìn của cùng một món đồ. Chọn ảnh chụp chính diện với nền trơn, sản phẩm nằm trọn trong khung. Với áo, trải phẳng và để thấy rõ cả hai tay áo.
+1. Kéo vào từ 1 đến 5 ảnh của cùng một sản phẩm. Đặt góc chính diện trước. Khi mặc thử, ứng dụng dùng góc đầu tiên khớp khuôn xuyên suốt video. Chọn ảnh chụp chính diện với nền trơn, sản phẩm nằm trọn trong khung. Với áo, trải phẳng và để thấy rõ cả hai tay áo.
 2. Mặc định ứng dụng tự tạo video cục bộ sau khi thêm ảnh. Có thể tắt **Tự tạo khi tải ảnh** để chọn loại sản phẩm, đặt tên, thêm thông tin, chọn giọng và nhập lời đọc riêng. Nếu đã nhập lời riêng, Linh sẽ ưu tiên nội dung đó.
 3. Xem kết quả, nghe lại phát âm, kiểm tra màu, logo, chi tiết và độ khớp trước khi sử dụng. Có thể sửa lời rồi tạo lại.
 4. **Thư viện** mở các video đã tạo. Thư mục `output` chứa MP4, SRT, ảnh bìa JPG và thông tin JSON. Trong khi dựng, `output/.resume/<id>` giữ ảnh đã xử lý, nội dung, bản thu và các đoạn đã xác minh trên máy. Nếu bị gián đoạn, mở lại ứng dụng rồi chọn **Tiếp tục dựng** hoặc **Hủy và xóa mốc**. Sau khi hoàn tất hoặc hủy, ứng dụng dọn dữ liệu tạm của lượt đó. Ảnh sản phẩm có thể xuất hiện nguyên vẹn trong video. Tắt phụ đề trên hình vẫn giữ tệp SRT riêng.
@@ -37,9 +52,9 @@ Trong phần tùy chọn, có thể nhập giá bằng số đồng và chọn g
 
 ## Linh dùng thử sản phẩm ở nhiều góc quay
 
-Mở [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo) hoặc bật **Dựng theo lời thoại và SRT** rồi chọn **Nhiều góc · Dùng thử**. Chọn 1–5 ảnh cùng sản phẩm, thêm SRT và bản thu nếu có rồi bấm **Tạo video**. Ảnh đầu dùng để ghép vào cảnh. Các ảnh khác được ưu tiên khi cắt sang góc thực của sản phẩm. Lời thoại ngắn có thể không đủ thời gian cho mọi góc. [Xem bản dựng mẫu](static/linh-demo.mp4) và [tải phụ đề mẫu](static/linh-demo.srt).
+Mở [Nhiều góc · Dùng thử](http://127.0.0.1:7860/?mode=demo) hoặc bật **Dựng theo lời thoại và SRT** rồi chọn **Nhiều góc · Dùng thử**. Chọn 1–5 ảnh cùng sản phẩm, thêm SRT và bản thu nếu có rồi bấm **Tạo video**. Khi tắt mặc thử, các ảnh khác có thể dùng làm góc cận sản phẩm. Lời thoại ngắn có thể không đủ thời gian cho mọi góc. [Xem bản dựng mẫu](static/linh-demo.mp4) và [tải phụ đề mẫu](static/linh-demo.srt).
 
-- Với tai nghe chụp tai, chọn ảnh có cả hai bên đệm, khoảng trống dưới vòm và nền dễ tách. Nếu xác định được hình dáng, Linh đeo tai nghe, chạm đệm theo lời thoại và có thể chuyển sang góc nghiêng. Khi thiếu dữ liệu, chương trình dùng cảnh cầm, cảnh trên bàn hoặc ảnh gốc. Phối cảnh đeo, mặc thử, tỷ lệ tay và điểm chạm là mô phỏng. Góc nghiêng dùng nền có sẵn và lấy màu cùng bề mặt chụp tai từ ảnh đầu tiên. Luôn kiểm tra đường viền, chữ và logo.
+- Với tai nghe chụp tai, chọn ảnh có cả hai bên đệm, khoảng trống dưới vòm và nền dễ tách. Khi mặc thử, Linh đeo cùng mẫu tai nghe xuyên suốt. Tắt mặc thử để dùng cách dựng có góc nghiêng hoặc chuyển sang ảnh gốc khi thiếu dữ liệu. Phối cảnh đeo, mặc thử, tỷ lệ tay và điểm chạm là mô phỏng. Góc nghiêng dùng nền có sẵn và lấy màu cùng bề mặt chụp tai từ ảnh đầu tiên. Luôn kiểm tra đường viền, chữ và logo.
 - Áo quần, kính và mũ có thể ghép lên nhân vật. Một số đồ nhỏ được giới thiệu trên lòng bàn tay. Với đồ lớn nhận diện được như tủ lạnh, Linh đứng cạnh sản phẩm. Ứng dụng không tự suy ra mọi thao tác sử dụng từ ảnh tĩnh. Xem các mốc cắt và cảnh báo dưới video.
 - Khi gọi `POST /api/create`, đặt `presentation=demo`, gửi các ảnh qua trường `images`. Quy định về `srt` và `voice` giống chế độ liền cảnh bên dưới. Kết quả có tên góc trong `checks.angles` tương ứng với từng khoảng thời gian giữa hai mốc `checks.cuts`.
 
@@ -92,7 +107,7 @@ Trong **Nội dung và chất lượng xuất**, chọn cấu hình trước khi
 
 MP4 dùng H.264, 30 hình/giây, yuv420p, BT.709 và AAC 48 kHz. FFmpeg lấy mẫu lại từ giọng Piper 22,05 kHz. Tốc độ bit thực tế được đo sau khi xuất. Trong thư viện, mỗi video mới có số liệu và cảnh báo bên dưới khung xem.
 
-- **Sản phẩm**. Khi bật giữ dáng gốc, ảnh tải lên vốn cần ướm sẽ được đặt trên bàn. Hãy chọn **Giữ nguyên ảnh** để bỏ qua cả bước tách nền. Hai bộ mẫu dùng nhân vật minh họa riêng, ảnh chụp gốc ở giữa và cảnh cận lấy từ cùng ảnh. Một ảnh đơn không cho biết kích thước vật lý hoặc chi tiết ở mặt khuất.
+- **Sản phẩm**. Khi tắt mặc thử và bật giữ dáng gốc, ảnh tải lên vốn cần ướm sẽ được đặt trên bàn. Hãy chọn **Giữ nguyên ảnh** để bỏ qua cả bước tách nền. Hai bộ mẫu dùng nhân vật minh họa riêng, ảnh chụp gốc ở giữa và cảnh cận lấy từ cùng ảnh. Một ảnh đơn không cho biết kích thước vật lý hoặc chi tiết ở mặt khuất.
 - **Lời đọc**. Câu tự viết được ưu tiên. Nếu để trống, ứng dụng dùng mẫu câu theo nhóm, màu ước lượng và thông tin nhập ở ô điểm nổi bật. Hãy kiểm tra tên và màu do máy suy đoán. Phần mềm không suy ra công suất, giá bán hay các thông số kỹ thuật từ ảnh.
 - **Phụ đề**. Mốc từ ưu tiên căn theo các âm vị Piper. Nếu số khoảng trắng khác số từ, chẳng hạn khi đọc chữ số, ứng dụng ước lượng bằng độ dài từ và mốc âm gần nhất. Tệp SRT giữ văn bản thuần. Phần tô từ chạy trên phụ đề ghi vào hình. Cảnh đứng cạnh dùng vùng trống phía trên bên phải.
 - **Kiểm tra tự động**. Trước khi lưu, ứng dụng kiểm tra kịch bản với các câu và từ phụ đề, mốc lời, khoảng nghỉ, điều khiển hàm, nguồn ảnh nhân vật và thứ tự cảnh. Sau mã hóa, chương trình giải mã toàn bộ hình ở 72 × 128 để dò khung đen, đứng hình, lặp, nhấp nháy, thay đổi cục bộ đột ngột và so ảnh sản phẩm giữa cảnh với ảnh đã bố cục. Âm thanh được kiểm tra tín hiệu, đỉnh âm lượng, ngắt tiếng và độ dài. Cấu hình sai, thiếu khung, mất tiếng hoặc lệch thời lượng trên 50 mili giây sẽ chặn công bố tệp. Cảnh báo còn lại có trong trường `checks.warnings` của kết quả.
@@ -126,13 +141,13 @@ Hai nút **Áo len** và **Tai nghe** dùng bộ cảnh mẫu riêng. Với ản
 
 | Lựa chọn | Phù hợp với |
 | --- | --- |
-| Tự chọn theo sản phẩm | Chọn cảnh theo nhóm và tên. Bỏ chọn giữ dáng gốc để ướm áo, quần, váy, kính, mũ hoặc tai nghe chụp tai lên Linh. |
+| Tự chọn theo sản phẩm | Nhận diện nhóm và chọn khuôn phù hợp. Mặc thử được bật sẵn với Linh. |
 | Trên lòng bàn tay | Vật nhỏ như mỹ phẩm, điện thoại, ví và đồng hồ. |
 | Đặt trên bàn | Túi, giày, thiết bị bếp, thực phẩm đóng gói, sách, đồ chơi và dụng cụ. |
 | Đứng cạnh sản phẩm | Nội thất, tủ lạnh, máy giặt và các món lớn. |
 | Giữ nguyên ảnh | Món khó xác định kích thước, bộ nhiều món, ảnh có người mẫu hoặc phông nền phức tạp. |
 
-Ưu tiên ảnh PNG hoặc WebP có nền trong suốt. Nếu tách nền không đạt, ứng dụng có thể giữ nguyên ảnh dù bạn đã chọn cách ghép khác. Nhãn ở khung xem trước cho biết bố cục thực tế. Một số ảnh có thể bị nhận nhầm hoặc tách thiếu. Hãy kiểm tra tỉ lệ, màu, bao bì và lời đọc trước khi dùng video.
+Ưu tiên ảnh PNG hoặc WebP có nền trong suốt. Ngoài chế độ mặc thử, ứng dụng có thể giữ nguyên ảnh khi tách nền không đạt. Nhãn ở khung xem trước cho biết bố cục thực tế. Một số ảnh có thể bị nhận nhầm hoặc tách thiếu. Hãy kiểm tra tỉ lệ, màu, bao bì và lời đọc trước khi dùng video.
 
 Trên máy, Linh có các cử chỉ đã thiết kế sẵn theo bố cục. Trong cảnh cận, đường chỉ tay được giới hạn theo vùng sản phẩm nhìn thấy. Ảnh gốc được giữ phẳng để tránh làm cong chữ. Lời ngắn dưới 3 giây chỉ có cảnh đầu. Cử chỉ toàn thân phụ thuộc vào các tư thế đã thiết kế. Phần mềm chưa tự tạo được mọi thao tác theo lời mô tả.
 
@@ -179,7 +194,7 @@ python -m venv .venv
 
 Bộ biểu cảm có sẵn trong `assets/expressions.npz`. Khi thay ảnh nhân vật hoặc góc quay, cập nhật mốc khuôn mặt trong `motion.py` rồi dùng `python expressions.py` để dựng lại bộ biểu cảm. Lệnh này cần các mô hình LivePortrait và chỉ phục vụ chuẩn bị tài nguyên.
 
-Để dựng từ dòng lệnh, dùng `python ai.py --render static/cardigan.png --name "Áo khoác len"`. Lệnh này xử lý ảnh như một lượt tải mới. Có thể thêm `--group furniture --presentation floor` cho đồ nội thất. Dùng `--help` để xem các lựa chọn. Chạy `python -m unittest -v test_studio test_reliability` để kiểm tra chức năng. Bộ kiểm thử kiểm tra việc dựng MP4 khi kết nối mạng đã bị chặn trong tiến trình Python.
+Để dựng từ dòng lệnh, dùng `python ai.py --render static/cardigan.png --name "Áo khoác len" --no-try-on`. Lệnh này xử lý ảnh như một lượt tải mới. Có thể thêm `--group furniture --presentation floor` cho đồ nội thất. Dùng `--help` để xem các lựa chọn. Chạy `python -m unittest -v test_studio test_reliability` để kiểm tra chức năng. Bộ kiểm thử kiểm tra việc dựng MP4 khi kết nối mạng đã bị chặn trong tiến trình Python.
 
 ## Nguồn
 
