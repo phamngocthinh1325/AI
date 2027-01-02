@@ -331,7 +331,7 @@ class Presenter:
         p["screenShift"]=(0.,0.)
         for name,value in params.items():
             p[name]=value
-        cam.mesh.render()
+        cam.draw_actor()
         if not free_hand:
             return
         self.shader["time"]=t

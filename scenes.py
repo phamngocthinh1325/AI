@@ -281,6 +281,10 @@ class Camera:
         self.ctx = ctx = gl.create_standalone_context(require=330)
         self.program = ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
         self.program["actorRoom"] = 13
+        self.program["looseLocks"] = 14
+        self.lock_texture = None
+        self.lock_mesh = None
+        self.has_locks = False
         self.room = None
         self.program["displayLayer"] = 6
         self.layer = ctx.texture(self.size, 4)
@@ -370,8 +374,14 @@ class Camera:
             overlay = shot.overlay if shot.overlay.size==self.size else shot.overlay.resize(self.size,Image.Resampling.LANCZOS)
             self.layer.write(overlay.tobytes())
         self.layer.use(6)
-        separate = bool(shot.direction and (self.wearing or self.gesture in (12,13,14)))
-        key = (id(shot.image), self.gesture, separate)
+        from actor_layers import registered, prepare
+        # Unregistered legacy interaction crops have no full-stage calibration.
+        separate = bool(registered(shot) and
+                        (shot.direction or not (shot.source_id and shot.interaction)))
+        # A checkpoint restores landmarks as JSON arrays, unlike fresh tuples.
+        key = (id(shot.image), self.gesture, separate, tuple(shot.mouth), shot.portrait)
+        for name, value in (("lag",(0.,)*4), ("cervical",(0.,)*3), ("chest",(0.,)*3)):
+            self.program[name] = value
         if key not in self.cache:
             im = ImageOps.fit(shot.image, self.size, Image.Resampling.LANCZOS)
             depth = predict("depth", im, (252, 448)) if shot.gesture else np.zeros((448, 252), "f4")
@@ -380,14 +390,35 @@ class Camera:
             x,y,w,tilt = shot.landmarks(shot.mouth)
             s = self.size[0]/720
             seam = lip_seam(im,(x*s,y*s,w*s,tilt))
-            room = None
+            room = locks = None
             if separate:
-                from actor_layers import prepare
-                plate = prepare(im, shot, predict)
+                plate = prepare(im, shot, predict, layers=True)
                 if plate is not None:
-                    room = plate.tobytes()
-            self.cache[key] = (shot.image, im.tobytes(), np.asarray(depth, "f4") / 255., seam, room)
-        _, rgb, depth, seam, room = self.cache[key]
+                    im, background, locks = plate
+                    room = background.tobytes()
+            self.cache[key] = (shot.image, im.tobytes(), np.asarray(depth, "f4") / 255., seam, room, locks)
+        _, rgb, depth, seam, room, locks = self.cache[key]
+        self.program["registeredHead"] = room is not None
+        if self.arm:
+            self.arm.prog["registeredHead"] = room is not None
+        self.program["chainBlend"] = 0.
+        self.has_locks = locks is not None
+        if locks:
+            bounds, dimensions, pixels = locks
+            self.program["lockBox"] = bounds
+            if self.lock_texture is None or self.lock_texture.size != dimensions:
+                if self.lock_texture is not None:
+                    self.lock_texture.release()
+                self.lock_texture = self.ctx.texture(dimensions, 4)
+                self.lock_texture.repeat_x = self.lock_texture.repeat_y = False
+            self.lock_texture.write(pixels)
+            if self.lock_mesh is None:
+                # Low-cost grid for the cropped ribbons only.
+                grid = np.stack(np.meshgrid(np.linspace(0,1,33),np.linspace(0,1,49)), -1).astype("f4")
+                ids = np.arange(33*49,dtype="u4").reshape(49,33)[:-1,:-1]
+                tris = np.stack([ids,ids+33,ids+1,ids+1,ids+33,ids+34],-1)
+                self.lock_mesh = self.ctx.vertex_array(self.program,
+                    [(self.ctx.buffer(grid), "2f", "uv")], self.ctx.buffer(tris))
         self.program["splitActor"] = room is not None
         if room is not None:
             if self.room is None:
@@ -417,9 +448,24 @@ class Camera:
             self.program["camera"] = (0.,0.,new_depth)
             margin = max(0.,new_depth/(2.1-new_depth)-.006)
             self.program["screenShift"] = tuple(np.clip([dx*mix,dy*mix],-margin,margin))
-        self.mesh.render()
+        self.draw_actor()
         if self.arm:
             self.arm.draw()
+
+    def draw_actor(self):
+        self.mesh.render()
+        if not self.has_locks:
+            return
+        # Premultiplied coverage, before the hand and phone passes.
+        self.lock_texture.use(14)
+        self.ctx.enable_only(gl.BLEND)
+        self.ctx.blend_func = gl.ONE, gl.ONE_MINUS_SRC_ALPHA
+        self.program["locksPass"] = True
+        try:
+            self.lock_mesh.render()
+        finally:
+            self.program["locksPass"] = False
+            self.ctx.enable_only(gl.DEPTH_TEST)
 
     def _setup_shutter(self):
         ctx = self.ctx

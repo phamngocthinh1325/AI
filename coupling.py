@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import numpy as np
 import continuity
+import hair_motion
 
 MODEL=Path(__file__).with_name("assets")/"coupling.npz"
 TRIAL=MODEL.with_name("coupling_trial.npz")
@@ -82,6 +83,24 @@ def spring(target,hz,damping=.82):
 
 
 
+def lock_motion(head, joint, carry):
+    """Displacement relative to the ear, in mouth widths at 30 Hz.
+
+    Positive roll moves a point above the neck to screen left. A loose end
+    trails on acceleration but does not keep trailing at constant speed.
+    Integrate from the full track so cuts and resumed blocks agree.
+    """
+    root = carry - .91*head[:,2] - 1.22*joint[:,2] - .94*joint[:,5]
+    velocity = np.diff(root, prepend=root[0])
+    # A damped tip driven by base acceleration, plus a small rotation drag.
+    acceleration = np.diff(velocity, prepend=0.)*900.
+    omega = 2*np.pi*2.65
+    displacement = spring((-acceleration/omega**2)[:,None], 2.65, .74)[:,0]
+    roll = head[:,2] + .25*head[:,1]
+    drag = spring(roll[:,None], 3.1, .78)[:,0]-roll
+    return .135*np.tanh((displacement+.67*drag)/.135)
+
+
 class Follow:
     """One continuous track and its inertial response, shared across all angles."""
     def __init__(self,performance,expressions,fps=30):
@@ -140,9 +159,16 @@ class Follow:
         # earrings act like small pendulums at the base of each ear.
         slopes=np.column_stack((head[:,2]+.22*head[:,1],head[:,0],head[:,1]))
         bun=spring(slopes,3.7,.80)-slopes
-        hair=spring(slopes,2.65,.70)-slopes
+        carry=np.interp(base,t,[p.get("carry",0.) for p in self.samples])
+        hair=lock_motion(head,joint,carry)
+        if hair_motion.enabled():
+            # Store separately from the 17 joint channels. Subframe shutter
+            # samples and checkpoint playback use the same absolute clock.
+            bend=hair_motion.offsets(head,joint,carry)
+            for pose,row in zip(self.samples,convert(bend.reshape(len(head),8),t,base)):
+                pose.update(bendLeft=tuple(row[:4]),bendRight=tuple(row[4:]),chainBlend=1.)
         drop=spring(slopes,3.35,.46)-slopes
-        secondary=np.column_stack((bun[:,0],bun[:,1],hair[:,0]+.43*hair[:,2],drop[:,0]))
+        secondary=np.column_stack((bun[:,0],bun[:,1],hair,drop[:,0]))
         self.outputs=convert(np.column_stack((joint,secondary)),t,base)
         if selected()=="balanced" and hasattr(performance,"forearm_rest"):
             # Store the optional channel alongside the joints in motion.npz.

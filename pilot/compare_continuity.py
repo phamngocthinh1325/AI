@@ -121,6 +121,9 @@ def render(folder,case,version):
             series.update(chest=x[:,:3],neck=x[:,3:6],hair=x[:,6:10])
             if x.shape[1]>=17:
                 series["wrists"]=x[:,11:17]
+        if "bendLeft" in pose[0]:
+            for name in ("bendLeft","bendRight"):
+                series[name] = np.array([p[name] for p in pose])
         if "fabric" in pose[0]:
             series["fabric"]=np.array([p["fabric"] for p in pose])
         np.savez_compressed(folder/(version+"-pose.npz"),**series)

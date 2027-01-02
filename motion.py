@@ -412,6 +412,7 @@ uniform vec3 ear;
 uniform float carry;
 uniform vec3 chest, cervical, framing;
 uniform bool coordinatedWear;
+uniform bool registeredHead;
 uniform vec3 fabric;
 uniform vec4 lag;
 uniform vec3 camera, turn, posture;
@@ -573,6 +574,11 @@ vec4 projectPoint(vec2 uv) {
             vec2 face=(uv*size-lips.xy)/lips.z;
             vec2 offset=face-ear.xy;
             float depth=textureLod(headMap,((face+vec2(3.,4.))/6.*191.+.5)/192.,0.).r;
+            // The face scan ends at y=-4. Continuing the forehead to the
+            // bun shears it on yaw. Transport the crown in the ear plane.
+            if(registeredHead && gesture!=11) {
+                depth=mix(depth,ear.z,smoothstep(2.48,3.95,-face.y));
+            }
             vec3 local=vec3(face.x,-face.y,depth);
             vec3 pivot=vec3(ear.x,-ear.y,ear.z);
             // Keep the bridge and the upper lip fixed during jaw opening.
@@ -596,8 +602,9 @@ vec4 projectPoint(vec2 uv) {
                              *smoothstep(-.61,-.30,face.y)*(1.-smoothstep(-.22,.25,face.y));
                 // Carry the skull with the neck. Add only the residual of the
                 // spring at the crown, loose hair tips and earlobes.
-                head=joint(head,vec3(0.,2.82,pivot.z),vec3(lag.y*.70,0.,lag.x*.88),crown);
-                if(gesture!=13) head.x+=clamp(1.42*lag.z,-.092,.092)*strand*smoothstep(-2.65,-.50,face.y);
+                vec3 knot=joint(vec3(0.,2.82,pivot.z),neck,turn,1.);
+                head=joint(head,knot,vec3(lag.y*.70,0.,lag.x*.88),crown);
+                if(!registeredHead && gesture!=13) head.x+=clamp(1.42*lag.z,-.092,.092)*strand*smoothstep(-2.65,-.50,face.y);
                 if(gesture!=13) head.x+=ornament*clamp(1.5*lag.w-.22*turn.z,-.065,.065);
             }
             vec2 delta=head.xy-local.xy;
@@ -631,6 +638,13 @@ vec4 projectPoint(vec2 uv) {
                          smoothstep(-5.,-4.,face.y)*(1.-smoothstep(.0,.86,face.y));
                     weight=max(weight,cans);
                 }
+            }
+            if(registeredHead) {
+                // The stationary room is sampled separately. Carry the
+                // entire visible silhouette, including backlit flyaways.
+                float cap=(1.-smoothstep(2.11,2.69,abs(face.x+.10)))*
+                          (1.-smoothstep(-.48,.68,face.y));
+                weight=max(weight,cap);
             }
             if (gesture==2 || gesture==14) weight*=1.-smoothstep(1.54,2.19,face.x);
             p=mix(p,skull,weight);
@@ -667,7 +681,14 @@ vec4 projectPoint(vec2 uv) {
         if (gesture==14 && uv.x>.8) edge.x=smoothstep(0.,.018,1.-uv.x);
     }
     if (gesture==2 && uv.x>.8) edge.x=smoothstep(0.,.018,1.-uv.x);
-    p=mix(original,p,min(edge.x,edge.y));
+    if(registeredHead && uv.y<.12) {
+        // A horizontal displacement needs no top padding. Reserve only a
+        // thin vertical guard for disocclusion, above the first bun pixels.
+        p.x=mix(original.x,p.x,edge.x);
+        p.yz=mix(original.yz,p.yz,min(edge.x,smoothstep(0.,.010,uv.y)));
+    } else {
+        p=mix(original,p,min(edge.x,edge.y));
+    }
     vec2 plane=p.xy-camera.xy+camera.xy*p.z/2.1;
     vec4 clip=vec4(plane/vec2(.5625,1.),p.z-2.,p.z-camera.z);
     if((gesture==13 || coordinatedWear) && framing.x>0.) clip.xy=clip.xy*framing.x+clip.w*framing.yz;
@@ -677,10 +698,47 @@ vec4 projectPoint(vec2 uv) {
 
 VERT = RIG + """
 uniform vec2 screenShift;
+uniform bool locksPass;
+uniform vec4 lockBox;
+uniform vec4 bendLeft, bendRight;
+uniform float chainBlend;
 void main() {
-    gl_Position=projectPoint(uv);
-    gl_Position.xy+=screenShift*gl_Position.w;
     coords=uv;
+    if(locksPass) {
+        // Separate ribbons, attached just above each earring. Project each
+        // root through the same skull as the face (including lens and cuts).
+        vec2 local=lockBox.xy+lockBox.zw*uv;
+        float side=sign(local.x);
+        vec2 root=vec2(local.x,-.77);
+        vec4 clip=projectPoint((lips.xy+root*lips.z)/size);
+        vec2 delta=(local-root)*vec2(1.,-1.);
+        if(chainBlend>.5 && delta.y<=0.) {
+            // Integrate tangent angles from the ear. Every complete link
+            // keeps its arc length. Only the last visible link is partial.
+            vec4 angle=vec4(turn.z)+(side<0. ? bendLeft : bendRight);
+            float depth=-delta.y;
+            vec4 lengths=clamp(depth-vec4(0.,.57,1.14,1.71),0.,.57);
+            lengths.w+=max(0.,depth-2.28);
+            delta=vec2(dot(lengths,sin(angle)),-dot(lengths,cos(angle)));
+        } else {
+            float loose=smoothstep(.0,2.28,-delta.y);
+            float angle=turn.z*(1.-.76*loose);
+            delta=spin(angle)*delta;
+            delta.x+=loose*lag.z*(1.+.10*side);
+        }
+        float zoom=((gesture==13 || coordinatedWear) && framing.x>0.) ? framing.x : 1.;
+        clip.xy+=delta*2.*lips.z/size*zoom*(clip.w+camera.z);
+        // On the left the long lock meets the collar, then continues as
+        // a fine strand on the garment. Rejoin the moving shoulder there.
+        if(chainBlend>.5 && side<0. && local.y>.96) {
+            vec4 contact=projectPoint((lips.xy+local*lips.z)/size);
+            clip=mix(clip,contact,smoothstep(.96,1.50,local.y));
+        }
+        gl_Position=clip;
+    } else {
+        gl_Position=projectPoint(uv);
+    }
+    gl_Position.xy+=screenShift*gl_Position.w;
 }
 """
 
@@ -689,7 +747,8 @@ FRAG = """
 uniform sampler2D scene, displayLayer, depth_map;
 uniform int gesture;
 uniform bool hasItem, splitActor;
-uniform sampler2D actorRoom;
+uniform sampler2D actorRoom, looseLocks;
+uniform bool locksPass;
 uniform vec3 framing;
 uniform bool coordinatedWear;
 uniform vec3 camera;
@@ -762,6 +821,10 @@ vec3 speak(vec2 px) {
     return mix(skin,color,inside);
 }
 void main() {
+    if (locksPass) {
+        color=texture(looseLocks,coords);
+        return;
+    }
     vec2 sampleUV=coords;
     if (eyes.z>0.) {
         vec2 px=local(eyes,90.,-.055);

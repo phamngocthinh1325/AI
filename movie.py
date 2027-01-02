@@ -151,6 +151,19 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
         pixels = bytearray(size[0]*size[1]*4)
         outgoing = None
         expressions,cam.follow = saved_motion or motion_tracks(shots,speech,tone)
+        # Standard portraits have no learned torso track. Compute inertia
+        # from their speech poses once, including the prefix on block resume.
+        loose = bends = None
+        if any(s.gesture in (1,2,6,9,10) and not s.coordinated_wear for s in shots):
+            from coupling import lock_motion
+            head = np.array([(e.pitch,e.yaw,e.roll+.036*e.incline) for e in expressions])
+            import hair_motion
+            torso = np.zeros((len(head),6))
+            carry = np.array([e.carry for e in expressions])
+            if hair_motion.enabled():
+                bends = hair_motion.offsets(head, torso, carry)
+            else:
+                loose = lock_motion(head, torso, carry)
         # Only a cut can depend on the previous framebuffer. Warm up that
         # single source frame if the boundary falls inside a 3-frame dissolve.
         first_needed=start_frame
@@ -218,6 +231,13 @@ def local_frames(shots, sample, speech, update, tone="friendly", *, size=SIZE, p
                 studio.draw(take,t-cuts[shot],lips,expression,reach,
                             shots[shot].contact,clock=t)
             else:
+                if cam.has_locks and cam.gesture in (1,2,6,9,10) and not cam.wearing:
+                    if bends is not None:
+                        cam.program["bendLeft"] = tuple(bends[i,0])
+                        cam.program["bendRight"] = tuple(bends[i,1])
+                        cam.program["chainBlend"] = 1.
+                    elif loose is not None:
+                        cam.program["lag"] = (0.,0.,float(loose[i]),0.)
                 cam.draw(f, shot, t, lips, expression, 1/FPS)
             cam.fbo.read_into(pixels, components=4, alignment=4)
             if i<start_frame:
